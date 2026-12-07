@@ -1,0 +1,25 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../services/app_lock_service.dart';
+import '../services/backup_service.dart';
+import '../services/google_drive_backup_service.dart';
+import 'repository_providers.dart';
+import '../../features/settings/presentation/providers/settings_provider.dart';
+
+final backupServiceProvider = Provider<BackupService>((ref) {
+  return BackupService(
+    ref.watch(patientRepositoryProvider),
+    ref.watch(treatmentPlanRepositoryProvider),
+    ref.watch(treatmentRepositoryProvider),
+  );
+});
+
+final googleDriveBackupServiceProvider = Provider<GoogleDriveBackupService>((ref) {
+  final backupService = ref.watch(backupServiceProvider);
+  return GoogleDriveBackupService(backupService);
+});
+
+final appLockServiceProvider = Provider<AppLockService>((ref) {
+  final prefs = ref.watch(sharedPreferencesProvider);
+  return AppLockService(prefs);
+});

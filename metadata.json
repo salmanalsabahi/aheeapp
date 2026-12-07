@@ -1,0 +1,6 @@
+{
+  "name": "وقتي — مؤقت بومودورو عربي للتركيز",
+  "description": "وقتي مؤقت بومودورو عربي لتنظيم جلسات التركيز والاستراحة ومتابعة مواقيت الصلاة، مع إعدادات مرنة وثيم فاتح وداكن",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

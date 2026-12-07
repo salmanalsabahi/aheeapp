@@ -1,0 +1,307 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
+import 'package:aheeapp/core/providers/database_provider.dart';
+import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
+import 'package:aheeapp/features/settings/presentation/providers/settings_provider.dart';
+import 'package:aheeapp/features/wathaiqi/data/repositories/wathaiqi_repository.dart';
+import 'package:aheeapp/features/wathaiqi/data/wathaiqi_presets.dart';
+import 'package:aheeapp/features/wathaiqi/domain/entities/wathaiqi_document.dart';
+
+final wathaiqiRepositoryProvider = Provider<WathaiqiRepository>((ref) {
+  return WathaiqiRepository(ref.watch(databaseProvider));
+});
+
+class WathaiqiSettings {
+  final String currency;
+  final int defaultReminderDays;
+  final int urgentThresholdDays;
+
+  const WathaiqiSettings({
+    this.currency = 'SAR',
+    this.defaultReminderDays = 30,
+    this.urgentThresholdDays = 14,
+  });
+
+  WathaiqiSettings copyWith({
+    String? currency,
+    int? defaultReminderDays,
+    int? urgentThresholdDays,
+  }) {
+    return WathaiqiSettings(
+      currency: currency ?? this.currency,
+      defaultReminderDays: defaultReminderDays ?? this.defaultReminderDays,
+      urgentThresholdDays: urgentThresholdDays ?? this.urgentThresholdDays,
+    );
+  }
+}
+
+class WathaiqiSettingsNotifier extends Notifier<WathaiqiSettings> {
+  String get _prefix {
+    final user = ref.watch(authProvider).asData?.value;
+    return 'wathaiqi_${user?.id ?? 'default'}';
+  }
+
+  @override
+  WathaiqiSettings build() {
+    final prefs = ref.watch(sharedPreferencesProvider);
+    final p = _prefix;
+    return WathaiqiSettings(
+      currency: prefs.getString('${p}_currency') ?? 'SAR',
+      defaultReminderDays: prefs.getInt('${p}_reminder_days') ?? 30,
+      urgentThresholdDays: prefs.getInt('${p}_urgent_days') ?? 14,
+    );
+  }
+
+  Future<void> setCurrency(String code) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setString('${_prefix}_currency', code);
+    state = state.copyWith(currency: code);
+  }
+
+  Future<void> setDefaultReminderDays(int days) async {
+    final clamped = days.clamp(1, 365);
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setInt('${_prefix}_reminder_days', clamped);
+    state = state.copyWith(defaultReminderDays: clamped);
+  }
+
+  Future<void> setUrgentThresholdDays(int days) async {
+    final clamped = days.clamp(1, 180);
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setInt('${_prefix}_urgent_days', clamped);
+    state = state.copyWith(urgentThresholdDays: clamped);
+  }
+}
+
+final wathaiqiSettingsProvider =
+    NotifierProvider<WathaiqiSettingsNotifier, WathaiqiSettings>(
+  WathaiqiSettingsNotifier.new,
+);
+
+final wathaiqiDocumentsProvider =
+    AsyncNotifierProvider<WathaiqiDocumentsNotifier, List<WathaiqiDocument>>(
+  WathaiqiDocumentsNotifier.new,
+);
+
+class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
+  static const Uuid _uuid = Uuid();
+
+  @override
+  Future<List<WathaiqiDocument>> build() async {
+    final user = ref.watch(authProvider).asData?.value;
+    if (user == null || !user.isClient) {
+      return [];
+    }
+    final repo = ref.read(wathaiqiRepositoryProvider);
+    final docs = await repo.getDocumentsByUser(user.id);
+    docs.sort((a, b) => a.daysRemaining.compareTo(b.daysRemaining));
+    return docs;
+  }
+
+  Future<void> reload() async {
+    final user = ref.read(authProvider).asData?.value;
+    if (user == null) {
+      state = const AsyncValue.data([]);
+      return;
+    }
+    state = await AsyncValue.guard(() async {
+      final repo = ref.read(wathaiqiRepositoryProvider);
+      final docs = await repo.getDocumentsByUser(user.id);
+      docs.sort((a, b) => a.daysRemaining.compareTo(b.daysRemaining));
+      return docs;
+    });
+  }
+
+  Future<void> addDocument({
+    required String title,
+    required WathaiqiCategory category,
+    required String holder,
+    String? documentNumber,
+    String? issuer,
+    required DateTime expiryDate,
+    required int reminderDays,
+    required double estimatedCost,
+    required double latePenalty,
+    String? renewalUrl,
+    required WathaiqiRecurrence recurrence,
+    String? notes,
+    List<WathaiqiChecklistItem> checklist = const [],
+  }) async {
+    final user = ref.read(authProvider).asData?.value;
+    if (user == null) return;
+
+    final now = DateTime.now();
+    final doc = WathaiqiDocument(
+      id: _uuid.v4(),
+      userId: user.id,
+      title: title.trim(),
+      category: category,
+      holder: holder.trim().isEmpty ? 'شخصي' : holder.trim(),
+      documentNumber: documentNumber?.trim().isEmpty == true
+          ? null
+          : documentNumber?.trim(),
+      issuer: issuer?.trim().isEmpty == true ? null : issuer?.trim(),
+      expiryDate: expiryDate,
+      reminderDays: reminderDays.clamp(1, 365),
+      estimatedCost: estimatedCost < 0 ? 0 : estimatedCost,
+      latePenalty: latePenalty < 0 ? 0 : latePenalty,
+      renewalUrl: WathaiqiDocument.sanitizeUrl(renewalUrl),
+      recurrence: recurrence,
+      notes: notes?.trim().isEmpty == true ? null : notes?.trim(),
+      checklist: checklist,
+      history: const [],
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    await ref.read(wathaiqiRepositoryProvider).insertDocument(doc);
+    await reload();
+  }
+
+  Future<void> updateDocument(WathaiqiDocument updated) async {
+    final clean = updated.copyWith(
+      renewalUrl: WathaiqiDocument.sanitizeUrl(updated.renewalUrl),
+      clearRenewalUrl: WathaiqiDocument.sanitizeUrl(updated.renewalUrl) == null,
+      updatedAt: DateTime.now(),
+    );
+    await ref.read(wathaiqiRepositoryProvider).updateDocument(clean);
+    await reload();
+  }
+
+  Future<void> deleteDocument(String docId) async {
+    final user = ref.read(authProvider).asData?.value;
+    if (user == null) return;
+    await ref.read(wathaiqiRepositoryProvider).deleteDocument(docId, user.id);
+    await reload();
+  }
+
+  Future<void> renewDocument({
+    required WathaiqiDocument doc,
+    required DateTime newExpiryDate,
+    required double actualCost,
+    String? note,
+    bool resetChecklist = true,
+  }) async {
+    final now = DateTime.now();
+    final record = WathaiqiRenewalRecord(
+      id: _uuid.v4(),
+      renewedAt: WathaiqiDocument.formatIsoDate(now),
+      previousExpiry: WathaiqiDocument.formatIsoDate(doc.expiryDate),
+      newExpiry: WathaiqiDocument.formatIsoDate(newExpiryDate),
+      cost: actualCost < 0 ? 0 : actualCost,
+      note: note?.trim().isEmpty == true ? null : note?.trim(),
+    );
+
+    final updated = doc.copyWith(
+      expiryDate: newExpiryDate,
+      estimatedCost: actualCost >= 0 ? actualCost : doc.estimatedCost,
+      checklist: resetChecklist
+          ? doc.checklist.map((c) => c.copyWith(done: false)).toList()
+          : doc.checklist,
+      history: [record, ...doc.history],
+      updatedAt: now,
+    );
+
+    await ref.read(wathaiqiRepositoryProvider).updateDocument(updated);
+    await reload();
+  }
+
+  Future<void> toggleChecklistItem(WathaiqiDocument doc, String itemId) async {
+    final updated = doc.copyWith(
+      checklist: doc.checklist
+          .map((item) =>
+              item.id == itemId ? item.copyWith(done: !item.done) : item)
+          .toList(),
+      updatedAt: DateTime.now(),
+    );
+    await ref.read(wathaiqiRepositoryProvider).updateDocument(updated);
+    await reload();
+  }
+
+  Future<void> addChecklistItem(WathaiqiDocument doc, String label) async {
+    final clean = label.trim();
+    if (clean.isEmpty) return;
+    final updated = doc.copyWith(
+      checklist: [
+        ...doc.checklist,
+        WathaiqiChecklistItem(id: _uuid.v4(), label: clean, done: false),
+      ],
+      updatedAt: DateTime.now(),
+    );
+    await ref.read(wathaiqiRepositoryProvider).updateDocument(updated);
+    await reload();
+  }
+
+  Future<void> removeChecklistItem(WathaiqiDocument doc, String itemId) async {
+    final updated = doc.copyWith(
+      checklist: doc.checklist.where((item) => item.id != itemId).toList(),
+      updatedAt: DateTime.now(),
+    );
+    await ref.read(wathaiqiRepositoryProvider).updateDocument(updated);
+    await reload();
+  }
+
+  Future<void> loadSampleData() async {
+    final user = ref.read(authProvider).asData?.value;
+    if (user == null) return;
+    final samples = createSampleWathaiqiDocuments(user.id);
+    await ref.read(wathaiqiRepositoryProvider).insertBatch(samples);
+    await reload();
+  }
+
+  Future<void> clearAll() async {
+    final user = ref.read(authProvider).asData?.value;
+    if (user == null) return;
+    await ref.read(wathaiqiRepositoryProvider).deleteAllForUser(user.id);
+    await reload();
+  }
+
+  String exportBackupJson() {
+    final docs = state.asData?.value ?? [];
+    final settings = ref.read(wathaiqiSettingsProvider);
+    return const JsonEncoder.withIndent('  ').convert({
+      'version': 1,
+      'app': 'wathaiqi-flutter',
+      'exportedAt': DateTime.now().toIso8601String(),
+      'settings': {
+        'currency': settings.currency,
+        'defaultReminderDays': settings.defaultReminderDays,
+        'urgentThresholdDays': settings.urgentThresholdDays,
+      },
+      'documents': docs.map((d) => d.toDbMap()).toList(),
+    });
+  }
+
+  Future<int> importBackupJson(String rawJson) async {
+    final user = ref.read(authProvider).asData?.value;
+    if (user == null) return 0;
+
+    final decoded = jsonDecode(rawJson);
+    final List<dynamic> list = decoded is List
+        ? decoded
+        : (decoded is Map && decoded['documents'] is List)
+            ? decoded['documents'] as List<dynamic>
+            : throw const FormatException('صيغة ملف النسخة الاحتياطية غير صالحة.');
+
+    final imported = <WathaiqiDocument>[];
+    for (final item in list) {
+      if (item is! Map<String, dynamic>) continue;
+      final normalized = Map<String, dynamic>.from(item);
+      // Force ownership to the currently signed-in account
+      normalized['user_id'] = user.id;
+      normalized['id'] = (normalized['id'] as String?)?.isNotEmpty == true
+          ? normalized['id']
+          : _uuid.v4();
+      normalized['created_at'] ??= DateTime.now().toIso8601String();
+      normalized['updated_at'] ??= DateTime.now().toIso8601String();
+      imported.add(WathaiqiDocument.fromDbMap(normalized));
+    }
+
+    await ref.read(wathaiqiRepositoryProvider).insertBatch(imported);
+    await reload();
+    return imported.length;
+  }
+}
