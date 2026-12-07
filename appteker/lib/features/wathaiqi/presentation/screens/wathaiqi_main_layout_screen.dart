@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/widgets/exit_confirmation_dialog.dart';
+import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_calendar_screen.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_documents_screen.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_financial_screen.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_overview_screen.dart';
@@ -29,6 +30,7 @@ class WathaiqiMainLayoutScreen extends ConsumerWidget {
     WathaiqiOverviewScreen(),
     WathaiqiDocumentsScreen(),
     WathaiqiReadinessScreen(),
+    WathaiqiCalendarScreen(),
     WathaiqiFinancialScreen(),
     WathaiqiSettingsScreen(),
   ];
@@ -58,6 +60,8 @@ class WathaiqiMainLayoutScreen extends ConsumerWidget {
           type: BottomNavigationBarType.fixed,
           selectedItemColor: wathaiqiPrimaryColor,
           unselectedItemColor: AppColors.textSecondary,
+          selectedFontSize: 10,
+          unselectedFontSize: 10,
           items: const [
             BottomNavigationBarItem(
               icon: Icon(Icons.dashboard_outlined),
@@ -73,6 +77,11 @@ class WathaiqiMainLayoutScreen extends ConsumerWidget {
               icon: Icon(Icons.verified_user_outlined),
               activeIcon: Icon(Icons.verified_user),
               label: 'الجاهزية',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.calendar_month_outlined),
+              activeIcon: Icon(Icons.calendar_month),
+              label: 'التقويم',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.account_balance_wallet_outlined),

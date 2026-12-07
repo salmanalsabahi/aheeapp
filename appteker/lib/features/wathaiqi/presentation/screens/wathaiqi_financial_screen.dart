@@ -336,6 +336,69 @@ class _WathaiqiFinancialScreenState
                   );
                 }),
               ],
+
+              const SizedBox(height: AppSpacing.s24),
+              Text(
+                'جدول خطة صندوق التجديدات (12 شهراً)',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: Colors.grey.withValues(alpha: 0.2)),
+                ),
+                child: Column(
+                  children: () {
+                    double cumulative = seedCushion;
+                    return forecast.map((b) {
+                      cumulative =
+                          cumulative + monthlyContribution - b.totalCost;
+                      return ListTile(
+                        dense: true,
+                        title: Text(
+                          '${b.fullLabel} (${b.count} التزام)',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'ادخار: +${formatWathaiqiCurrency(monthlyContribution, settings.currency)}  ·  استحقاق: -${formatWathaiqiCurrency(b.totalCost, settings.currency)}',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        trailing: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            const Text(
+                              'رصيد الصندوق',
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            Text(
+                              formatWathaiqiCurrency(
+                                cumulative,
+                                settings.currency,
+                              ),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                                color: wathaiqiPrimaryColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList();
+                  }(),
+                ),
+              ),
             ],
           );
         },

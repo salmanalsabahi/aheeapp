@@ -18,22 +18,26 @@ class WathaiqiSettings {
   final String currency;
   final int defaultReminderDays;
   final int urgentThresholdDays;
+  final bool showHijriDates;
 
   const WathaiqiSettings({
     this.currency = 'SAR',
     this.defaultReminderDays = 30,
     this.urgentThresholdDays = 14,
+    this.showHijriDates = true,
   });
 
   WathaiqiSettings copyWith({
     String? currency,
     int? defaultReminderDays,
     int? urgentThresholdDays,
+    bool? showHijriDates,
   }) {
     return WathaiqiSettings(
       currency: currency ?? this.currency,
       defaultReminderDays: defaultReminderDays ?? this.defaultReminderDays,
       urgentThresholdDays: urgentThresholdDays ?? this.urgentThresholdDays,
+      showHijriDates: showHijriDates ?? this.showHijriDates,
     );
   }
 }
@@ -52,6 +56,7 @@ class WathaiqiSettingsNotifier extends Notifier<WathaiqiSettings> {
       currency: prefs.getString('${p}_currency') ?? 'SAR',
       defaultReminderDays: prefs.getInt('${p}_reminder_days') ?? 30,
       urgentThresholdDays: prefs.getInt('${p}_urgent_days') ?? 14,
+      showHijriDates: prefs.getBool('${p}_show_hijri') ?? true,
     );
   }
 
@@ -73,6 +78,12 @@ class WathaiqiSettingsNotifier extends Notifier<WathaiqiSettings> {
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.setInt('${_prefix}_urgent_days', clamped);
     state = state.copyWith(urgentThresholdDays: clamped);
+  }
+
+  Future<void> setShowHijriDates(bool value) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setBool('${_prefix}_show_hijri', value);
+    state = state.copyWith(showHijriDates: value);
   }
 }
 
@@ -96,7 +107,16 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
       return [];
     }
     final repo = ref.read(wathaiqiRepositoryProvider);
-    final docs = await repo.getDocumentsByUser(user.id);
+    final prefs = ref.read(sharedPreferencesProvider);
+    final seededKey = 'wathaiqi_${user.id}_initial_seeded';
+
+    var docs = await repo.getDocumentsByUser(user.id);
+    if (docs.isEmpty && !(prefs.getBool(seededKey) ?? false)) {
+      final samples = createSampleWathaiqiDocuments(user.id);
+      await repo.insertBatch(samples);
+      await prefs.setBool(seededKey, true);
+      docs = await repo.getDocumentsByUser(user.id);
+    }
     docs.sort((a, b) => a.daysRemaining.compareTo(b.daysRemaining));
     return docs;
   }

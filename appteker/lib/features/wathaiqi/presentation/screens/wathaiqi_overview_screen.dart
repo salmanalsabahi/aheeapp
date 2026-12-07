@@ -230,7 +230,7 @@ class WathaiqiOverviewScreen extends ConsumerWidget {
                       child: InkWell(
                         borderRadius: BorderRadius.circular(14),
                         onTap: () =>
-                            ref.read(wathaiqiTabProvider.notifier).setTab(3),
+                            ref.read(wathaiqiTabProvider.notifier).setTab(4),
                         child: _KpiTile(
                           title: 'الادخار الشهري المقترح',
                           value: formatWathaiqiCurrency(

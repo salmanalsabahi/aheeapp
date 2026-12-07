@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:aheeapp/core/theme/app_spacing.dart';
+import 'package:aheeapp/features/wathaiqi/data/hijri_converter.dart';
 import 'package:aheeapp/features/wathaiqi/data/wathaiqi_presets.dart';
 import 'package:aheeapp/features/wathaiqi/domain/entities/wathaiqi_document.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/providers/wathaiqi_provider.dart';
@@ -38,6 +39,10 @@ class _AddEditWathaiqiDocumentScreenState
   late WathaiqiRecurrence _recurrence;
   late DateTime _expiryDate;
   late List<WathaiqiChecklistItem> _checklist;
+  bool _useHijriInput = false;
+  int _hYear = 1447;
+  int _hMonth = 1;
+  int _hDay = 1;
   bool _saving = false;
 
   bool get _isEditing => widget.existingDoc != null;
@@ -68,6 +73,10 @@ class _AddEditWathaiqiDocumentScreenState
     _category = doc?.category ?? WathaiqiCategory.identity;
     _recurrence = doc?.recurrence ?? WathaiqiRecurrence.yearly;
     _expiryDate = doc?.expiryDate ?? DateTime.now().add(const Duration(days: 30));
+    final hParts = gregorianToHijri(_expiryDate);
+    _hYear = hParts.year;
+    _hMonth = hParts.month;
+    _hDay = hParts.day;
     _checklist = List<WathaiqiChecklistItem>.from(doc?.checklist ?? const []);
   }
 
@@ -286,23 +295,170 @@ class _AddEditWathaiqiDocumentScreenState
             ),
             const SizedBox(height: AppSpacing.s12),
 
-            // Expiry Date Picker Tile
-            ListTile(
+            // Dual Gregorian | Hijri Date Input Card
+            Card(
+              elevation: 0,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-                side: BorderSide(color: Colors.grey.withValues(alpha: 0.5)),
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: Colors.grey.withValues(alpha: 0.4)),
               ),
-              leading: const Icon(Icons.event, color: wathaiqiPrimaryColor),
-              title: const Text('تاريخ الانتهاء / الاستحقاق'),
-              subtitle: Text(
-                WathaiqiDocument.formatIsoDate(_expiryDate),
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: wathaiqiPrimaryColor,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'تاريخ الانتهاء / الاستحقاق *',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                        SegmentedButton<bool>(
+                          segments: const [
+                            ButtonSegment(value: false, label: Text('ميلادي')),
+                            ButtonSegment(value: true, label: Text('هجري')),
+                          ],
+                          selected: {_useHijriInput},
+                          onSelectionChanged: (s) {
+                            final h = gregorianToHijri(_expiryDate);
+                            setState(() {
+                              _useHijriInput = s.first;
+                              _hYear = h.year;
+                              _hMonth = h.month;
+                              _hDay = h.day;
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (!_useHijriInput)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(
+                          Icons.event,
+                          color: wathaiqiPrimaryColor,
+                        ),
+                        title: Text(
+                          WathaiqiDocument.formatIsoDate(_expiryDate),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: wathaiqiPrimaryColor,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'الموافق هجرياً: ${gregorianToHijri(_expiryDate).formatArabic()}',
+                        ),
+                        trailing: const Icon(Icons.edit_calendar_outlined),
+                        onTap: _pickExpiryDate,
+                      )
+                    else
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DropdownButtonFormField<int>(
+                                  key: ValueKey('hday-$_hDay'),
+                                  initialValue: _hDay.clamp(1, 30),
+                                  decoration: const InputDecoration(
+                                    labelText: 'اليوم',
+                                    isDense: true,
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: List.generate(
+                                    30,
+                                    (i) => DropdownMenuItem(
+                                      value: i + 1,
+                                      child: Text('${i + 1}'),
+                                    ),
+                                  ),
+                                  onChanged: (d) {
+                                    if (d == null) return;
+                                    setState(() {
+                                      _hDay = d;
+                                      _expiryDate =
+                                          hijriToGregorian(_hYear, _hMonth, _hDay);
+                                    });
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 2,
+                                child: DropdownButtonFormField<int>(
+                                  key: ValueKey('hmonth-$_hMonth'),
+                                  initialValue: _hMonth.clamp(1, 12),
+                                  decoration: const InputDecoration(
+                                    labelText: 'الشهر الهجري',
+                                    isDense: true,
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: List.generate(
+                                    12,
+                                    (i) => DropdownMenuItem(
+                                      value: i + 1,
+                                      child: Text('${i + 1} - ${hijriMonthNames[i]}'),
+                                    ),
+                                  ),
+                                  onChanged: (m) {
+                                    if (m == null) return;
+                                    setState(() {
+                                      _hMonth = m;
+                                      _expiryDate =
+                                          hijriToGregorian(_hYear, _hMonth, _hDay);
+                                    });
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: DropdownButtonFormField<int>(
+                                  key: ValueKey('hyear-$_hYear'),
+                                  initialValue: _hYear.clamp(1440, 1475),
+                                  decoration: const InputDecoration(
+                                    labelText: 'السنة هـ',
+                                    isDense: true,
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: List.generate(
+                                    36,
+                                    (i) => DropdownMenuItem(
+                                      value: 1440 + i,
+                                      child: Text('${1440 + i}'),
+                                    ),
+                                  ),
+                                  onChanged: (y) {
+                                    if (y == null) return;
+                                    setState(() {
+                                      _hYear = y;
+                                      _expiryDate =
+                                          hijriToGregorian(_hYear, _hMonth, _hDay);
+                                    });
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'الموافق ميلادياً: ${WathaiqiDocument.formatIsoDate(_expiryDate)}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: wathaiqiPrimaryColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
                 ),
               ),
-              trailing: const Icon(Icons.edit_calendar_outlined),
-              onTap: _pickExpiryDate,
             ),
             const SizedBox(height: AppSpacing.s12),
 

@@ -13,6 +13,7 @@ import 'package:aheeapp/core/theme/app_spacing.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/app_lock_settings_section.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/settings_section_title.dart';
+import 'package:aheeapp/features/wathaiqi/data/hijri_converter.dart';
 import 'package:aheeapp/features/wathaiqi/data/wathaiqi_presets.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/providers/wathaiqi_provider.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_main_layout_screen.dart';
@@ -166,6 +167,18 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
             ),
           ),
           SwitchListTile(
+            secondary: const Icon(
+              Icons.calendar_today_outlined,
+              color: wathaiqiPrimaryColor,
+            ),
+            title: const Text('إظهار التاريخ الهجري'),
+            subtitle: const Text('عرض التاريخ الهجري بجانب الميلادي في التقويم والوثائق'),
+            value: settings.showHijriDates,
+            activeThumbColor: wathaiqiPrimaryColor,
+            onChanged: (val) =>
+                ref.read(wathaiqiSettingsProvider.notifier).setShowHijriDates(val),
+          ),
+          SwitchListTile(
             secondary: Icon(
               isDarkMode ? Icons.dark_mode : Icons.light_mode,
               color: wathaiqiPrimaryColor,
@@ -184,6 +197,12 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
           // Local Backup & Sample Data
           SettingsSectionTitle('النسخ الاحتياطي والبيانات ($docsCount وثيقة)'),
           const SizedBox(height: AppSpacing.s8),
+          ListTile(
+            leading: const Icon(Icons.event_available_outlined, color: wathaiqiPrimaryColor),
+            title: const Text('تصدير تذكيرات التقويم (.ics)'),
+            subtitle: const Text('مزامنة مواعيد التجديد مع تقويم الهاتف'),
+            onTap: () => _exportICS(context, ref),
+          ),
           ListTile(
             leading: const Icon(Icons.upload_file, color: wathaiqiPrimaryColor),
             title: const Text('تصدير نسخة احتياطية (JSON)'),
@@ -228,6 +247,41 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _exportICS(BuildContext context, WidgetRef ref) async {
+    try {
+      final docs = ref.read(wathaiqiDocumentsProvider).asData?.value ?? [];
+      if (docs.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('لا توجد وثائق لتصديرها.')),
+        );
+        return;
+      }
+      final settings = ref.read(wathaiqiSettingsProvider);
+      final ics = generateWathaiqiICS(
+        docs,
+        settings.currency,
+        includeHijri: settings.showHijriDates,
+      );
+      final dir = await getTemporaryDirectory();
+      final file = File(
+        '${dir.path}/wathaiqi_reminders_${DateTime.now().millisecondsSinceEpoch}.ics',
+      );
+      await file.writeAsString(ics);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path)],
+          subject: 'تذكيرات وثائقي (.ics)',
+        ),
+      );
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تصدير ملف التذكيرات.')),
+        );
+      }
+    }
   }
 
   Future<void> _exportBackup(BuildContext context, WidgetRef ref) async {
