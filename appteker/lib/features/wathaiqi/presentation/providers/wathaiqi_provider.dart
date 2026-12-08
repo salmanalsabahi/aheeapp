@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:aheeapp/core/providers/database_provider.dart';
+import 'package:aheeapp/core/services/local_notification_service.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import 'package:aheeapp/features/settings/presentation/providers/settings_provider.dart';
 import 'package:aheeapp/features/wathaiqi/data/repositories/wathaiqi_repository.dart';
@@ -100,6 +101,59 @@ final wathaiqiDocumentsProvider =
 class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
   static const Uuid _uuid = Uuid();
 
+  int _notificationIdFor(String docId, int slot) {
+    return ((docId.hashCode & 0x0FFFFFFF) * 10 + slot) & 0x7FFFFFFF;
+  }
+
+  Future<void> _scheduleNotificationsForDoc(WathaiqiDocument doc) async {
+    try {
+      final service = LocalNotificationService();
+      final offsets = <int>{doc.reminderDays, 7, 1, 0}.toList();
+      final soundId = ref.read(settingsProvider).notificationSound;
+      var slot = 0;
+      for (final daysBefore in offsets) {
+        slot++;
+        final notifId = _notificationIdFor(doc.id, slot);
+        await service.cancelNotification(notifId);
+
+        final targetDay = doc.expiryDate.subtract(Duration(days: daysBefore));
+        final scheduledAt = DateTime(
+          targetDay.year,
+          targetDay.month,
+          targetDay.day,
+          9,
+          0,
+        );
+        if (scheduledAt.isAfter(DateTime.now())) {
+          final String bodyText = daysBefore == 0
+              ? 'اليوم ينتهي موعد "${doc.title}" (${doc.holder}). بادر بالتجديد لتفادي الغرامة.'
+              : 'باقي $daysBefore يوماً على انتهاء "${doc.title}" (${doc.holder}) بتاريخ ${WathaiqiDocument.formatIsoDate(doc.expiryDate)}.';
+          await service.scheduleNotification(
+            id: notifId,
+            title: 'تذكير وثائقي: ${doc.title}',
+            body: bodyText,
+            scheduledDate: scheduledAt,
+            payload: doc.id,
+            sound: soundId,
+          );
+        }
+      }
+    } catch (_) {
+      // Ignore notification scheduling errors on unsupported platforms
+    }
+  }
+
+  Future<void> _cancelNotificationsForDoc(String docId) async {
+    try {
+      final service = LocalNotificationService();
+      for (var slot = 1; slot <= 5; slot++) {
+        await service.cancelNotification(_notificationIdFor(docId, slot));
+      }
+    } catch (_) {
+      // Ignore
+    }
+  }
+
   @override
   Future<List<WathaiqiDocument>> build() async {
     final user = ref.watch(authProvider).asData?.value;
@@ -118,6 +172,9 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
       docs = await repo.getDocumentsByUser(user.id);
     }
     docs.sort((a, b) => a.daysRemaining.compareTo(b.daysRemaining));
+    for (final d in docs) {
+      await _scheduleNotificationsForDoc(d);
+    }
     return docs;
   }
 
@@ -178,6 +235,7 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
     );
 
     await ref.read(wathaiqiRepositoryProvider).insertDocument(doc);
+    await _scheduleNotificationsForDoc(doc);
     await reload();
   }
 
@@ -188,12 +246,14 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
       updatedAt: DateTime.now(),
     );
     await ref.read(wathaiqiRepositoryProvider).updateDocument(clean);
+    await _scheduleNotificationsForDoc(clean);
     await reload();
   }
 
   Future<void> deleteDocument(String docId) async {
     final user = ref.read(authProvider).asData?.value;
     if (user == null) return;
+    await _cancelNotificationsForDoc(docId);
     await ref.read(wathaiqiRepositoryProvider).deleteDocument(docId, user.id);
     await reload();
   }
@@ -226,6 +286,7 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
     );
 
     await ref.read(wathaiqiRepositoryProvider).updateDocument(updated);
+    await _scheduleNotificationsForDoc(updated);
     await reload();
   }
 

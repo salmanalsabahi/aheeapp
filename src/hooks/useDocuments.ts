@@ -28,13 +28,39 @@ function loadInitialDocuments(): DocumentItem[] {
       return sample;
     }
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return parsed;
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      const valid = parsed
+        .filter(
+          (item): item is DocumentItem =>
+            Boolean(item) &&
+            typeof item === 'object' &&
+            typeof item.title === 'string' &&
+            typeof item.expiryDate === 'string'
+        )
+        .map((item) => ({
+          ...item,
+          holder: typeof item.holder === 'string' && item.holder.trim() ? item.holder : 'شخصي',
+          category: item.category || 'identity',
+          reminderDays: typeof item.reminderDays === 'number' ? item.reminderDays : 30,
+          estimatedCost: typeof item.estimatedCost === 'number' ? item.estimatedCost : 0,
+          recurrence: item.recurrence || 'yearly',
+          checklist: Array.isArray(item.checklist) ? item.checklist : [],
+          history: Array.isArray(item.history) ? item.history : [],
+        }));
+      if (valid.length > 0) {
+        return valid;
+      }
     }
   } catch {
     // Fallback to sample documents
   }
-  return createSampleDocuments();
+  const sample = createSampleDocuments();
+  try {
+    localStorage.setItem(STORAGE_DOCS_KEY, JSON.stringify(sample));
+  } catch {
+    // Ignore
+  }
+  return sample;
 }
 
 function loadInitialSettings(): AppSettings {

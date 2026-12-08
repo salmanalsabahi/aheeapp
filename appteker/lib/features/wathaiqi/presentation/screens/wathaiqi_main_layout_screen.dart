@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/widgets/exit_confirmation_dialog.dart';
+import 'package:aheeapp/features/auth/domain/entities/app_user.dart';
+import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_calendar_screen.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_documents_screen.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_financial_screen.dart';
@@ -50,9 +52,79 @@ class WathaiqiMainLayoutScreen extends ConsumerWidget {
         await showExitConfirmationDialog(context);
       },
       child: Scaffold(
-        body: IndexedStack(
-          index: currentIndex,
-          children: _screens,
+        body: Column(
+          children: [
+            // 1-Tap Top Switcher Strip
+            SafeArea(
+              bottom: false,
+              child: Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                decoration: BoxDecoration(
+                  color: wathaiqiPrimaryColor.withValues(alpha: 0.1),
+                  border: Border(
+                    bottom: BorderSide(
+                      color: wathaiqiPrimaryColor.withValues(alpha: 0.25),
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.verified_user_rounded,
+                      size: 17,
+                      color: wathaiqiPrimaryColor,
+                    ),
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text(
+                        'الوضع الحالي: وثائقي (متابعة الوثائق)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        ref
+                            .read(authProvider.notifier)
+                            .quickSwitchToRole(UserRole.doctor);
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        side: const BorderSide(color: AppColors.primary),
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      icon: const Icon(Icons.swap_horiz_rounded, size: 15),
+                      label: const Text(
+                        'نظام العيادة',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: IndexedStack(
+                index: currentIndex,
+                children: _screens,
+              ),
+            ),
+          ],
         ),
         bottomNavigationBar: BottomNavigationBar(
           currentIndex: currentIndex,
@@ -60,38 +132,38 @@ class WathaiqiMainLayoutScreen extends ConsumerWidget {
           type: BottomNavigationBarType.fixed,
           selectedItemColor: wathaiqiPrimaryColor,
           unselectedItemColor: AppColors.textSecondary,
-          selectedFontSize: 10,
-          unselectedFontSize: 10,
+          selectedFontSize: 11,
+          unselectedFontSize: 10.5,
           items: const [
             BottomNavigationBarItem(
-              icon: Icon(Icons.dashboard_outlined),
-              activeIcon: Icon(Icons.dashboard),
-              label: 'المتابعة',
+              icon: Icon(Icons.home_outlined),
+              activeIcon: Icon(Icons.home_rounded),
+              label: 'الرئيسية',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.folder_outlined),
-              activeIcon: Icon(Icons.folder),
-              label: 'الوثائق',
+              activeIcon: Icon(Icons.folder_rounded),
+              label: 'وثائقي',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.verified_user_outlined),
-              activeIcon: Icon(Icons.verified_user),
-              label: 'الجاهزية',
+              icon: Icon(Icons.shield_outlined),
+              activeIcon: Icon(Icons.shield_rounded),
+              label: 'الطوارئ',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.calendar_month_outlined),
-              activeIcon: Icon(Icons.calendar_month),
+              activeIcon: Icon(Icons.calendar_month_rounded),
               label: 'التقويم',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.account_balance_wallet_outlined),
-              activeIcon: Icon(Icons.account_balance_wallet),
-              label: 'الصندوق',
+              icon: Icon(Icons.calculate_outlined),
+              activeIcon: Icon(Icons.calculate_rounded),
+              label: 'المصاريف',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.settings_outlined),
-              activeIcon: Icon(Icons.settings),
-              label: 'حسابي',
+              activeIcon: Icon(Icons.settings_rounded),
+              label: 'الإعدادات',
             ),
           ],
         ),

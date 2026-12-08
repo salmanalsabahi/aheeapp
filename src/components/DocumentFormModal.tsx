@@ -34,6 +34,7 @@ import { compressImageFile, sanitizeExternalUrl } from '../utils/security';
 
 interface DocumentFormModalProps {
   initialDoc?: DocumentItem | null;
+  initialPreset?: DocumentPreset | null;
   settings: AppSettings;
   existingHolders: string[];
   onClose: () => void;
@@ -46,6 +47,7 @@ interface DocumentFormModalProps {
 
 export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
   initialDoc,
+  initialPreset,
   settings,
   existingHolders,
   onClose,
@@ -59,12 +61,18 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
   const defaultExpiry = initialDoc?.expiryDate || getTodayISO();
   const initialHijri = getHijriParts(defaultExpiry);
 
-  const [title, setTitle] = useState(initialDoc?.title ?? '');
-  const [category, setCategory] = useState<DocumentCategory>(
-    initialDoc?.category ?? 'identity'
+  const [title, setTitle] = useState(
+    initialDoc?.title ?? initialPreset?.title ?? ''
   );
-  const [holder, setHolder] = useState(initialDoc?.holder ?? 'شخصي');
-  const [issuer, setIssuer] = useState(initialDoc?.issuer ?? '');
+  const [category, setCategory] = useState<DocumentCategory>(
+    initialDoc?.category ?? initialPreset?.category ?? 'identity'
+  );
+  const [holder, setHolder] = useState(
+    initialDoc?.holder ?? initialPreset?.holder ?? 'شخصي'
+  );
+  const [issuer, setIssuer] = useState(
+    initialDoc?.issuer ?? initialPreset?.issuer ?? ''
+  );
   const [documentNumber, setDocumentNumber] = useState(
     initialDoc?.documentNumber ?? ''
   );
@@ -77,23 +85,37 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
   const [hDay, setHDay] = useState(initialHijri.day);
 
   const [reminderDays, setReminderDays] = useState(
-    initialDoc?.reminderDays ?? settings.defaultReminderDays
+    initialDoc?.reminderDays ??
+      initialPreset?.reminderDays ??
+      settings.defaultReminderDays
   );
   const [estimatedCost, setEstimatedCost] = useState(
-    initialDoc?.estimatedCost ?? 0
+    initialDoc?.estimatedCost ?? initialPreset?.estimatedCost ?? 0
   );
-  const [latePenalty, setLatePenalty] = useState(initialDoc?.latePenalty ?? 0);
-  const [renewalUrl, setRenewalUrl] = useState(initialDoc?.renewalUrl ?? '');
+  const [latePenalty, setLatePenalty] = useState(
+    initialDoc?.latePenalty ?? initialPreset?.latePenalty ?? 0
+  );
+  const [renewalUrl, setRenewalUrl] = useState(
+    initialDoc?.renewalUrl ?? initialPreset?.renewalUrl ?? ''
+  );
   const [recurrence, setRecurrence] = useState<RecurrenceCycle>(
-    initialDoc?.recurrence ?? 'yearly'
+    initialDoc?.recurrence ?? initialPreset?.recurrence ?? 'yearly'
   );
   const [notes, setNotes] = useState(initialDoc?.notes ?? '');
   const [attachment, setAttachment] = useState<DocumentAttachment | undefined>(
     initialDoc?.attachment
   );
-  const [checklist, setChecklist] = useState<ChecklistItem[]>(
-    initialDoc?.checklist ?? []
-  );
+  const [checklist, setChecklist] = useState<ChecklistItem[]>(() => {
+    if (initialDoc?.checklist) return initialDoc.checklist;
+    if (initialPreset?.checklist) {
+      return initialPreset.checklist.map((label, idx) => ({
+        id: `preset-${Date.now()}-${idx}`,
+        label,
+        done: false,
+      }));
+    }
+    return [];
+  });
   const [newTask, setNewTask] = useState('');
 
   const [scanning, setScanning] = useState(false);

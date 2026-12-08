@@ -41,6 +41,10 @@ export function getTodayISO(): string {
 }
 
 export function parseISODate(iso: string): Date {
+  if (typeof iso !== 'string' || !iso.includes('-')) {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
+  }
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y || 2025, (m || 1) - 1, d || 1, 12, 0, 0, 0);
 }

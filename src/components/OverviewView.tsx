@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpLeft,
@@ -6,15 +6,17 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  HelpCircle,
   Plane,
   Plus,
   RefreshCw,
 } from 'lucide-react';
-import { CATEGORY_LABELS } from '../data/presets';
+import { CATEGORY_LABELS, DOCUMENT_PRESETS } from '../data/presets';
 import type {
   AppSettings,
   AppView,
   ComputedDocument,
+  DocumentPreset,
   DocumentStatus,
 } from '../types/document';
 import {
@@ -32,19 +34,13 @@ interface OverviewViewProps {
   documents: ComputedDocument[];
   settings: AppSettings;
   onAddNew: () => void;
+  onAddWithPreset: (preset: DocumentPreset) => void;
   onOpenDetail: (doc: ComputedDocument) => void;
   onQuickRenew: (doc: ComputedDocument) => void;
   onOpenCalendarSync: () => void;
   onNavigate: (view: AppView) => void;
   onToast: (message: string) => void;
 }
-
-const STATUS_DOT: Record<DocumentStatus, string> = {
-  expired: 'bg-[var(--status-danger)]',
-  urgent: 'bg-[var(--status-danger)]',
-  warning: 'bg-[var(--status-warning)]',
-  safe: 'bg-[var(--status-safe)]',
-};
 
 const STATUS_TEXT: Record<DocumentStatus, string> = {
   expired: 'text-[var(--status-danger)]',
@@ -54,29 +50,58 @@ const STATUS_TEXT: Record<DocumentStatus, string> = {
 };
 
 const STATUS_LABEL: Record<DocumentStatus, string> = {
-  expired: 'منتهية',
-  urgent: 'عاجل',
-  warning: 'قريبة',
-  safe: 'سارية',
+  expired: 'منتهية — تحتاج تجديد فوري',
+  urgent: 'عاجل جداً',
+  warning: 'اقترب موعدها',
+  safe: 'سارية ومطمئنة',
 };
+
+const GUIDE_STORAGE_KEY = 'wathaiqi:hide-guide:v1';
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
   documents,
   settings,
   onAddNew,
+  onAddWithPreset,
   onOpenDetail,
   onQuickRenew,
   onOpenCalendarSync,
   onNavigate,
   onToast,
 }) => {
+  const [showGuide, setShowGuide] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(GUIDE_STORAGE_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
+
+  const toggleGuide = () => {
+    setShowGuide((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(GUIDE_STORAGE_KEY, next ? '0' : '1');
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  };
+
   const stats = useMemo(() => {
     const urgentOrExpired = documents.filter(
       (d) => d.status === 'expired' || d.status === 'urgent'
     );
-    const due30 = documents.filter((d) => d.daysRemaining <= 30);
+    const warningDocs = documents.filter((d) => d.status === 'warning');
+    const safeDocs = documents.filter((d) => d.status === 'safe');
     const avoidablePenalties = documents
-      .filter((d) => d.status === 'expired' || d.status === 'urgent' || d.status === 'warning')
+      .filter(
+        (d) =>
+          d.status === 'expired' ||
+          d.status === 'urgent' ||
+          d.status === 'warning'
+      )
       .reduce((sum, d) => sum + (d.latePenalty || 0), 0);
 
     const forecast12 = build12MonthForecast(documents, 12);
@@ -89,8 +114,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
     return {
       urgentOrExpired,
-      due30Count: due30.length,
-      due30Cost: due30.reduce((sum, d) => sum + (d.estimatedCost || 0), 0),
+      warningCount: warningDocs.length,
+      safeCount: safeDocs.length,
       avoidablePenalties,
       monthlyReserve,
       yearlyTotal,
@@ -134,17 +159,25 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-            لوحة المتابعة
+            أهلاً بك في وثائقي
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            ملخص الاستحقاقات القادمة، الغرامات التي يمكن تفاديها، وخطة السيولة الشهرية.
+            مكان واحد يذكّرك بمواعيد انتهاء وثائقك (الهوية، الجواز، التأمين، الإيجار) ويحسب لك مصاريف تجديدها.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={toggleGuide}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0"
+          >
+            <HelpCircle className="h-3.5 w-3.5" />
+            {showGuide ? 'إخفاء شرح الاستخدام' : 'كيف أستخدم التطبيق؟'}
+          </button>
+          <button
+            type="button"
             onClick={handleCopySummary}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0"
           >
             <Copy className="h-3.5 w-3.5" />
             نسخ الملخص
@@ -152,21 +185,100 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <button
             type="button"
             onClick={onOpenCalendarSync}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0"
           >
             <CalendarPlus className="h-3.5 w-3.5" />
-            مزامنة للتقويم
+            إضافة للتقويم
           </button>
           <button
             type="button"
             onClick={onAddNew}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-primary-hover)]"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[var(--accent-primary-hover)] whitespace-nowrap shrink-0"
           >
             <Plus className="h-4 w-4" />
-            وثيقة جديدة
+            إضافة وثيقة جديدة
           </button>
         </div>
       </div>
+
+      {/* Step-by-Step Beginner Guide */}
+      {showGuide && (
+        <section className="rounded-xl border border-[var(--border-strong)] bg-[var(--accent-primary-soft)] p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">
+              كيف يعمل تطبيق «وثائقي» في 3 خطوات بسيطة؟
+            </h2>
+            <button
+              type="button"
+              onClick={toggleGuide}
+              className="text-xs font-semibold text-[var(--accent-primary)] hover:underline whitespace-nowrap shrink-0"
+            >
+              فهمت، إخفاء الدليل
+            </button>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="border-t border-[var(--border-subtle)] pt-3 md:border-t-0 md:pt-0">
+              <div className="text-xs font-bold text-[var(--accent-primary)]">
+                01. أضف وثيقتك من قالب جاهز
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                اضغط على أي قالب بالأسفل (مثل: جواز السفر، تأمين السيارة، عقد الإيجار) وحدد تاريخ انتهائها بالميلادي أو الهجري.
+              </p>
+            </div>
+            <div className="border-t border-[var(--border-subtle)] pt-3 md:border-t-0 md:pt-0">
+              <div className="text-xs font-bold text-[var(--accent-primary)]">
+                02. تابِع ما اقترب موعده
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                التطبيق يرتب وثائقك تلقائياً: فالأحمر يعني «منتهية أو عاجلة»، والبرتقالي «اقترب موعدها»، والأخضر «سارية ومطمئنة».
+              </p>
+            </div>
+            <div className="border-t border-[var(--border-subtle)] pt-3 md:border-t-0 md:pt-0">
+              <div className="text-xs font-bold text-[var(--accent-primary)]">
+                03. جدّد بضغطة واعرف مصاريفك
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                عند تجديد أي وثيقة اضغط زر «تسجيل التجديد» ليتم تمديد تاريخها تلقائياً، وافتح «حاسبة المصاريف» لتعرف كم تدخر شهرياً.
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Quick 1-Tap Document Templates Strip */}
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">
+              إضافة سريعة بضغطة واحدة (قوالب جاهزة)
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              اختر نوع الوثيقة لتفتح لك استمارة جاهزة بكل بياناتها، ويتبقى عليك فقط تحديد تاريخ الانتهاء:
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {DOCUMENT_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => onAddWithPreset(preset)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--accent-primary-soft)] hover:text-[var(--accent-primary)] whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              {preset.title}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={onAddNew}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[var(--border-strong)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] whitespace-nowrap shrink-0"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            وثيقة أخرى مخصصة...
+          </button>
+        </div>
+      </section>
 
       {/* 6-Month Passport Travel Rule Banner */}
       {stats.passportAlerts.length > 0 && (
@@ -175,7 +287,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <Plane className="mt-0.5 h-5 w-5 shrink-0 text-[var(--status-warning)]" />
             <div>
               <p className="text-sm font-semibold text-[var(--text-primary)]">
-                تنبيه قاعدة السفر (6 أشهر صلاحية لجواز السفر)
+                تنبيه السفر الدولي: صلاحية جواز السفر أقل من 6 أشهر
               </p>
               <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                 {stats.passportAlerts.map((p) => (
@@ -187,95 +299,102 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     .
                   </span>
                 ))}{' '}
-                تشترط أغلب الدول بقاء 180 يومًا على الأقل في صلاحية الجواز عند السفر.
+                تشترط أغلب الدول بقاء 180 يوماً على الأقل في الجواز للسماح بالسفر.
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => onNavigate('readiness')}
-            className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--accent-primary)] hover:underline"
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--accent-primary)] hover:underline whitespace-nowrap"
           >
-            فحص الجاهزية
+            فتح فحص السفر والطوارئ
             <ArrowUpLeft className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
 
-      {/* 4 KPI Strip */}
+      {/* 4 Clear Plain-Language Summary Cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-muted)]">
-            <span>عاجل ومنتهي</span>
-            <span
-              className={`h-2 w-2 rounded-full ${
-                stats.urgentOrExpired.length > 0
-                  ? 'bg-[var(--status-danger)]'
-                  : 'bg-[var(--status-safe)]'
-              }`}
-            />
+          <div className="flex items-center justify-between text-xs font-bold text-[var(--status-danger)]">
+            <span>تحتاج تجديد الآن (عاجلة/منتهية)</span>
+            <AlertTriangle className="h-4 w-4 shrink-0" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="tabular-nums text-3xl font-bold text-[var(--text-primary)]">
               {stats.urgentOrExpired.length}
             </span>
             <span className="text-xs text-[var(--text-muted)]">
-              من أصل {documents.length} وثيقة
+              وثيقة من أصل {documents.length}
             </span>
           </div>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            وثائق انتهت أو باقي عليها أقل من {settings.urgentThresholdDays} يوماً
+          </p>
         </div>
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-muted)]">
-            <span>غرامات يمكن تفاديها</span>
-            <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-warning)]" />
-          </div>
-          <div className="mt-2">
-            <span className="tabular-nums text-2xl font-bold text-[var(--text-primary)]">
-              {formatCurrency(stats.avoidablePenalties, settings.currency)}
-            </span>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-              بالتجديد قبل انتهاء المهلة
-            </p>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-muted)]">
-            <span>مستحق خلال 30 يومًا</span>
+          <div className="flex items-center justify-between text-xs font-bold text-[var(--status-warning)]">
+            <span>اقترب موعدها (تنبيه مبكر)</span>
             <span className="tabular-nums text-xs text-[var(--text-secondary)]">
-              {stats.due30Count} التزام
+              للتجهيز المبكر
             </span>
           </div>
-          <div className="mt-2">
-            <span className="tabular-nums text-2xl font-bold text-[var(--text-primary)]">
-              {formatCurrency(stats.due30Cost, settings.currency)}
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="tabular-nums text-3xl font-bold text-[var(--text-primary)]">
+              {stats.warningCount}
             </span>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-              التكلفة التقديرية القريبة
-            </p>
+            <span className="text-xs text-[var(--text-muted)]">
+              وثيقة قريبة
+            </span>
           </div>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            غرامات تأخير يمكنك تفاديها:{' '}
+            <strong className="tabular-nums text-[var(--text-primary)]">
+              {formatCurrency(stats.avoidablePenalties, settings.currency)}
+            </strong>
+          </p>
         </div>
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-muted)]">
-            <span>الادخار الشهري المقترح</span>
+          <div className="flex items-center justify-between text-xs font-bold text-[var(--status-safe)]">
+            <span>سارية ومطمئنة</span>
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="tabular-nums text-3xl font-bold text-[var(--text-primary)]">
+              {stats.safeCount}
+            </span>
+            <span className="text-xs text-[var(--text-muted)]">
+              وثيقة سارية
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            صلاحيتها طويلة ولا تحتاج لأي إجراء حالياً
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="flex items-center justify-between text-xs font-bold text-[var(--accent-primary)]">
+            <span>كم أدخر شهرياً للتجديدات؟</span>
             <button
               type="button"
               onClick={() => onNavigate('financial')}
-              className="text-[11px] font-medium text-[var(--accent-primary)] hover:underline"
+              className="text-[11px] font-semibold text-[var(--accent-primary)] hover:underline whitespace-nowrap"
             >
-              التفاصيل
+              فتح الحاسبة
             </button>
           </div>
           <div className="mt-2">
             <span className="tabular-nums text-2xl font-bold text-[var(--accent-primary)]">
               {formatCurrency(stats.monthlyReserve, settings.currency)}
             </span>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular-nums">
-              لتغطية {formatCurrency(stats.yearlyTotal, settings.currency)} سنويًا
-            </p>
+            <span className="mr-1 text-xs text-[var(--text-muted)]">/ شهرياً</span>
           </div>
+          <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
+            لتغطية إجمالي {formatCurrency(stats.yearlyTotal, settings.currency)} طوال السنة
+          </p>
         </div>
       </div>
 
@@ -283,17 +402,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Urgent Queue */}
         <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:col-span-7">
-          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
             <div>
               <h2 className="text-sm font-bold text-[var(--text-primary)]">
-                قائمة الإجراءات القريبة
+                الوثائق التي تحتاج انتباهك قريباً
               </h2>
               <p className="text-xs text-[var(--text-muted)]">
-                مرتبة حسب الأقرب انتهاءً — بادر بالتجديد أو افتح البوابة الرسمية مباشرة
+                اضغط على اسم الوثيقة لعرض خطوات التجديد، أو اضغط «تسجيل التجديد» بعد تجديدها
               </p>
             </div>
-            <span className="tabular-nums text-xs font-medium text-[var(--text-muted)]">
-              {urgentQueue.length} عنصر
+            <span className="tabular-nums text-xs font-semibold text-[var(--text-muted)] whitespace-nowrap">
+              {urgentQueue.length} وثيقة
             </span>
           </div>
 
@@ -301,10 +420,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
               <CheckCircle2 className="h-9 w-9 text-[var(--status-safe)]" />
               <p className="mt-3 text-sm font-semibold text-[var(--text-primary)]">
-                وضعك ممتاز ومطمئن
+                كل وثائقك سارية ولا يوجد أي التزام عاجل!
               </p>
               <p className="mt-1 max-w-xs text-xs text-[var(--text-muted)]">
-                لا توجد وثائق منتهية أو قريبة الانتهاء حاليًا ضمن فترة التذكير.
+                جميع الوثائق المسجلة لديك بعيدة عن تاريخ الانتهاء حالياً.
               </p>
             </div>
           ) : (
@@ -314,28 +433,31 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 return (
                   <div
                     key={doc.id}
-                    className="flex flex-col gap-3 px-5 py-3.5 transition-colors hover:bg-[var(--bg-surface-hover)] sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-[var(--bg-surface-hover)] sm:flex-row sm:items-center sm:justify-between"
                   >
                     <button
                       type="button"
                       onClick={() => onOpenDetail(doc)}
                       className="min-w-0 flex-1 text-right"
                     >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[doc.status]}`}
-                        />
-                        <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-bold text-[var(--text-primary)]">
                           {doc.title}
+                        </span>
+                        <span className="text-xs text-[var(--text-muted)]">·</span>
+                        <span
+                          className={`text-xs font-bold ${STATUS_TEXT[doc.status]}`}
+                        >
+                          {STATUS_LABEL[doc.status]}
                         </span>
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-muted)]">
-                        <span>{doc.holder}</span>
+                        <span>المالك: {doc.holder}</span>
                         <span>·</span>
                         <span>{CATEGORY_LABELS[doc.category]}</span>
                         <span>·</span>
                         <span className="tabular-nums">
-                          {formatGregorianDate(doc.expiryDate)}
+                          ينتهي: {formatGregorianDate(doc.expiryDate)}
                         </span>
                         {settings.showHijriDates && (
                           <>
@@ -355,15 +477,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         >
                           {formatDaysRemainingLabel(doc.daysRemaining)}
                         </div>
-                        {doc.latePenalty && doc.latePenalty > 0 ? (
+                        {doc.estimatedCost > 0 ? (
                           <div className="tabular-nums text-[11px] text-[var(--text-muted)]">
-                            غرامة: {formatCurrency(doc.latePenalty, settings.currency)}
+                            التكلفة: {formatCurrency(doc.estimatedCost, settings.currency)}
                           </div>
-                        ) : doc.estimatedCost > 0 ? (
-                          <div className="tabular-nums text-[11px] text-[var(--text-muted)]">
-                            {formatCurrency(doc.estimatedCost, settings.currency)}
+                        ) : (
+                          <div className="text-[11px] text-[var(--text-muted)]">
+                            تجديد مجاني
                           </div>
-                        ) : null}
+                        )}
                       </div>
 
                       <div className="flex items-center gap-1.5">
@@ -372,7 +494,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             href={safeUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            title="فتح بوابة التجديد الرسمية"
+                            title="فتح موقع التجديد الرسمي"
                             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--accent-primary)]"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
@@ -381,10 +503,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onQuickRenew(doc)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-primary-hover)] whitespace-nowrap shrink-0"
                         >
                           <RefreshCw className="h-3 w-3" />
-                          تجديد
+                          تسجيل التجديد
                         </button>
                       </div>
                     </div>
@@ -397,21 +519,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
         {/* 6-Month Mini Forecast */}
         <section className="flex flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:col-span-5">
-          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
             <div>
               <h2 className="text-sm font-bold text-[var(--text-primary)]">
-                توقعات الأشهر الستة القادمة
+                مصاريف التجديد في الـ 6 أشهر القادمة
               </h2>
               <p className="text-xs text-[var(--text-muted)]">
-                توزيع التكاليف المتكررة والالتزامات القادمة
+                يوضح لك أي شهر ستكون فيه مصاريف التجديد مرتفعة لتستعد لها
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('financial')}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-primary)] hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-primary)] hover:underline whitespace-nowrap shrink-0"
             >
-              صندوق التجديدات
+              جدول 12 شهراً
               <ArrowUpLeft className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -453,7 +575,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
             <div className="mt-5 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3.5 text-xs">
               <span className="text-[var(--text-secondary)]">
-                إجمالي 6 أشهر قادمة
+                إجمالي مصاريف 6 أشهر قادمة
               </span>
               <span className="tabular-nums font-bold text-[var(--text-primary)]">
                 {formatCurrency(
@@ -468,34 +590,39 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
       {/* Full Sorted Summary Table */}
       <section className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
-          <h2 className="text-sm font-bold text-[var(--text-primary)]">
-            جميع الوثائق والالتزامات
-          </h2>
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+          <div>
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">
+              جدول جميع وثائقك مرتبة حسب الأقرب انتهاءً
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              اضغط على أي صف في الجدول لفتح تفاصيل الوثيقة، رقمها المرجعي، أو إرسال تذكير واتساب
+            </p>
+          </div>
           <button
             type="button"
             onClick={() => onNavigate('documents')}
-            className="text-xs font-semibold text-[var(--accent-primary)] hover:underline"
+            className="text-xs font-semibold text-[var(--accent-primary)] hover:underline whitespace-nowrap shrink-0"
           >
-            إدارة وبحث متقدم
+            بحث وتصفية متقدمة
           </button>
         </div>
 
         {documents.length === 0 ? (
           <div className="px-6 py-10 text-center text-sm text-[var(--text-muted)]">
-            لا توجد وثائق مسجلة بعد. ابدأ بإضافة أول وثيقة من الزر بالأعلى.
+            لا توجد وثائق مسجلة بعد. اختر أي قالب جاهز بالأعلى لإضافة أول وثيقة في ثوانٍ.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-sm">
               <thead>
                 <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-xs font-semibold text-[var(--text-muted)]">
-                  <th className="px-5 py-2.5">الوثيقة</th>
-                  <th className="px-4 py-2.5">المالك والفئة</th>
+                  <th className="px-5 py-2.5">اسم الوثيقة</th>
+                  <th className="px-4 py-2.5">لمن تتبع / الفئة</th>
                   <th className="px-4 py-2.5">تاريخ الانتهاء</th>
-                  <th className="px-4 py-2.5">الحالة</th>
-                  <th className="px-4 py-2.5">التكلفة</th>
-                  <th className="px-5 py-2.5 text-left">إجراء</th>
+                  <th className="px-4 py-2.5">الوقت المتبقي</th>
+                  <th className="px-4 py-2.5">رسوم التجديد</th>
+                  <th className="px-5 py-2.5 text-left">الإجراء</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
@@ -506,7 +633,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     className="cursor-pointer transition-colors hover:bg-[var(--bg-surface-hover)]"
                   >
                     <td className="px-5 py-3 font-medium text-[var(--text-primary)]">
-                      <div>{doc.title}</div>
+                      <div className="font-bold">{doc.title}</div>
                       {doc.issuer && (
                         <div className="text-xs text-[var(--text-muted)]">
                           {doc.issuer}
@@ -527,17 +654,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       )}
                     </td>
                     <td className="px-4 py-3 text-xs">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`h-2 w-2 rounded-full ${STATUS_DOT[doc.status]}`}
-                        />
-                        <span
-                          className={`font-semibold tabular-nums ${STATUS_TEXT[doc.status]}`}
-                        >
-                          {STATUS_LABEL[doc.status]} ·{' '}
-                          {formatDaysRemainingLabel(doc.daysRemaining)}
-                        </span>
-                      </div>
+                      <span
+                        className={`font-bold tabular-nums ${STATUS_TEXT[doc.status]}`}
+                      >
+                        {STATUS_LABEL[doc.status]} ·{' '}
+                        {formatDaysRemainingLabel(doc.daysRemaining)}
+                      </span>
                     </td>
                     <td className="px-4 py-3 tabular-nums text-xs font-medium text-[var(--text-primary)]">
                       {doc.estimatedCost > 0
@@ -551,9 +673,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onQuickRenew(doc)}
-                        className="text-xs font-semibold text-[var(--accent-primary)] hover:underline"
+                        className="text-xs font-bold text-[var(--accent-primary)] hover:underline whitespace-nowrap"
                       >
-                        تجديد
+                        تسجيل التجديد
                       </button>
                     </td>
                   </tr>

@@ -178,6 +178,61 @@ class AuthRepository {
     );
   }
 
+  /// Finds the most recently active user for [role], or creates a ready-to-use
+  /// local account for that role so the user can switch between Doctor & Wathaiqi
+  /// in one tap.
+  Future<AppUser> getOrCreateQuickRoleUser(UserRole role) async {
+    final db = await _appDatabase.database;
+    final existingRows = await db.query(
+      DatabaseConstants.tableUsers,
+      where: '${DatabaseConstants.colRole} = ?',
+      whereArgs: [role.dbValue],
+      orderBy: '${DatabaseConstants.colUpdatedAt} DESC',
+      limit: 1,
+    );
+
+    if (existingRows.isNotEmpty) {
+      return _mapRowToUser(existingRows.first);
+    }
+
+    final defaultIdentifier =
+        role == UserRole.client ? 'wathaiqi_user' : 'clinic_doctor';
+    final defaultName =
+        role == UserRole.client ? 'مستخدم وثائقي' : 'طبيب العيادة';
+
+    final now = DateTime.now();
+    final id = _uuid.v4();
+    final salt = _generateSecureSalt();
+    final randomSecret = _generateSecureSalt();
+    final hash = _derivePasswordHash(randomSecret, salt);
+
+    await db.insert(
+      DatabaseConstants.tableUsers,
+      {
+        DatabaseConstants.colId: id,
+        DatabaseConstants.colFullName: defaultName,
+        DatabaseConstants.colIdentifier: '$defaultIdentifier-${id.substring(0, 6)}',
+        DatabaseConstants.colPhone: null,
+        DatabaseConstants.colPasswordHash: hash,
+        DatabaseConstants.colPasswordSalt: salt,
+        DatabaseConstants.colRole: role.dbValue,
+        DatabaseConstants.colCreatedAt: now.toIso8601String(),
+        DatabaseConstants.colUpdatedAt: now.toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    return AppUser(
+      id: id,
+      fullName: defaultName,
+      identifier: defaultIdentifier,
+      phone: null,
+      role: role,
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
   AppUser _mapRowToUser(Map<String, dynamic> row) {
     return AppUser(
       id: row[DatabaseConstants.colId] as String,

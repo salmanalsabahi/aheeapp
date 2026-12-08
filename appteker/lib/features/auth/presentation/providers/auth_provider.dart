@@ -96,6 +96,22 @@ class AuthNotifier extends AsyncNotifier<AppUser?> {
     state = AsyncValue.data(updated);
   }
 
+  Future<AppUser> quickSwitchToRole(UserRole role) async {
+    final repo = ref.read(authRepositoryProvider);
+    final user = await repo.getOrCreateQuickRoleUser(role);
+
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setString(_currentUserIdPrefKey, user.id);
+
+    if (user.isDoctor) {
+      await ref.read(settingsProvider.notifier).updateDoctorName(user.fullName);
+    }
+
+    ref.read(mainLayoutTabProvider.notifier).setTab(0);
+    state = AsyncValue.data(user);
+    return user;
+  }
+
   Future<void> logout() async {
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.remove(_currentUserIdPrefKey);

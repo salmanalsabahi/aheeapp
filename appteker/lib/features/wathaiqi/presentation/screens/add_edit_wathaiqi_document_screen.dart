@@ -11,8 +11,13 @@ import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_main_lay
 
 class AddEditWathaiqiDocumentScreen extends ConsumerStatefulWidget {
   final WathaiqiDocument? existingDoc;
+  final WathaiqiPreset? initialPreset;
 
-  const AddEditWathaiqiDocumentScreen({super.key, this.existingDoc});
+  const AddEditWathaiqiDocumentScreen({
+    super.key,
+    this.existingDoc,
+    this.initialPreset,
+  });
 
   @override
   ConsumerState<AddEditWathaiqiDocumentScreen> createState() =>
@@ -51,33 +56,66 @@ class _AddEditWathaiqiDocumentScreenState
   void initState() {
     super.initState();
     final doc = widget.existingDoc;
+    final preset = widget.initialPreset;
     final defaultReminder =
         ref.read(wathaiqiSettingsProvider).defaultReminderDays;
 
-    _titleController = TextEditingController(text: doc?.title ?? '');
-    _holderController = TextEditingController(text: doc?.holder ?? 'شخصي');
+    _titleController = TextEditingController(
+      text: doc?.title ?? preset?.title ?? '',
+    );
+    _holderController = TextEditingController(
+      text: doc?.holder ?? preset?.holder ?? 'شخصي',
+    );
     _numberController = TextEditingController(text: doc?.documentNumber ?? '');
-    _issuerController = TextEditingController(text: doc?.issuer ?? '');
+    _issuerController = TextEditingController(
+      text: doc?.issuer ?? preset?.issuer ?? '',
+    );
     _reminderController = TextEditingController(
-      text: '${doc?.reminderDays ?? defaultReminder}',
+      text: '${doc?.reminderDays ?? preset?.reminderDays ?? defaultReminder}',
     );
     _costController = TextEditingController(
-      text: doc != null ? '${doc.estimatedCost.round()}' : '0',
+      text: doc != null
+          ? '${doc.estimatedCost.round()}'
+          : preset != null
+              ? '${preset.estimatedCost.round()}'
+              : '0',
     );
     _penaltyController = TextEditingController(
-      text: doc != null ? '${doc.latePenalty.round()}' : '0',
+      text: doc != null
+          ? '${doc.latePenalty.round()}'
+          : preset != null
+              ? '${preset.latePenalty.round()}'
+              : '0',
     );
-    _urlController = TextEditingController(text: doc?.renewalUrl ?? '');
+    _urlController = TextEditingController(
+      text: doc?.renewalUrl ?? preset?.renewalUrl ?? '',
+    );
     _notesController = TextEditingController(text: doc?.notes ?? '');
 
-    _category = doc?.category ?? WathaiqiCategory.identity;
-    _recurrence = doc?.recurrence ?? WathaiqiRecurrence.yearly;
-    _expiryDate = doc?.expiryDate ?? DateTime.now().add(const Duration(days: 30));
+    _category = doc?.category ?? preset?.category ?? WathaiqiCategory.identity;
+    _recurrence =
+        doc?.recurrence ?? preset?.recurrence ?? WathaiqiRecurrence.yearly;
+    _expiryDate =
+        doc?.expiryDate ?? DateTime.now().add(const Duration(days: 30));
     final hParts = gregorianToHijri(_expiryDate);
     _hYear = hParts.year;
     _hMonth = hParts.month;
     _hDay = hParts.day;
-    _checklist = List<WathaiqiChecklistItem>.from(doc?.checklist ?? const []);
+    if (doc != null) {
+      _checklist = List<WathaiqiChecklistItem>.from(doc.checklist);
+    } else if (preset != null) {
+      _checklist = preset.checklist
+          .map(
+            (label) => WathaiqiChecklistItem(
+              id: _uuid.v4().substring(0, 8),
+              label: label,
+              done: false,
+            ),
+          )
+          .toList();
+    } else {
+      _checklist = [];
+    }
   }
 
   @override
