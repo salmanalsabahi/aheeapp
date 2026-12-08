@@ -132,6 +132,96 @@ class _WathaiqiOverviewScreenState
     }
   }
 
+  void _showQuickPresetsBottomSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'إضافة سريعة بضغطة واحدة (قوالب جاهزة)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                const Text(
+                  'اختر نوع الوثيقة لتفتح لك استمارة جاهزة بكل بياناتها وتحدد فقط تاريخ الانتهاء:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ...wathaiqiPresets.map(
+                      (preset) => ActionChip(
+                        avatar: Icon(
+                          preset.category.icon,
+                          size: 16,
+                          color: wathaiqiPrimaryColor,
+                        ),
+                        label: Text(
+                          '+ ${preset.title}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          _openAddWithPreset(context, preset);
+                        },
+                      ),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(
+                        Icons.add_circle_outline,
+                        size: 16,
+                        color: AppColors.primary,
+                      ),
+                      label: const Text(
+                        'وثيقة أخرى مخصصة...',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        _openAddWithPreset(context);
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).asData?.value;
@@ -141,7 +231,7 @@ class _WathaiqiOverviewScreenState
 
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 68,
+        toolbarHeight: 64,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -152,16 +242,27 @@ class _WathaiqiOverviewScreenState
               ),
             ),
             const Text(
-              'منبه مواعيد انتهاء الوثائق وحاسبة مصاريف التجديد',
-              style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+              'ملخص حالة الوثائق والمواعيد العاجلة وحاسبة الادخار',
+              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
             ),
           ],
         ),
         actions: [
           IconButton(
-            tooltip: _showQuickGuide ? 'إخفاء شرح الاستخدام' : 'كيف أستخدم التطبيق؟',
+            tooltip: 'قوالب إضافة سريعة',
+            icon: const Icon(
+              Icons.auto_awesome_outlined,
+              color: wathaiqiPrimaryColor,
+            ),
+            onPressed: () => _showQuickPresetsBottomSheet(context),
+          ),
+          IconButton(
+            tooltip:
+                _showQuickGuide ? 'إخفاء التعليمات' : 'كيف أستخدم التطبيق؟',
             icon: Icon(
-              _showQuickGuide ? Icons.help_rounded : Icons.help_outline_rounded,
+              _showQuickGuide
+                  ? Icons.help_rounded
+                  : Icons.help_outline_rounded,
               color: wathaiqiPrimaryColor,
             ),
             onPressed: () {
@@ -270,83 +371,260 @@ class _WathaiqiOverviewScreenState
             child: ListView(
               padding: AppSpacing.edgeInsetsAll16,
               children: [
-                // 1. Beginner 3-Step Guide Card
-                if (_showQuickGuide) ...[
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: wathaiqiPrimaryColor.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: wathaiqiPrimaryColor.withValues(alpha: 0.3),
+                // 1. Immediate Top: 4 Rich Plain-Arabic Summary Cards
+                _DetailedSummaryCard(
+                  title: 'تحتاج تجديد الآن (عاجلة/منتهية)',
+                  primaryValue: '${urgentOrExpired.length}',
+                  unitLabel: 'وثيقة من أصل ${documents.length}',
+                  subtitle:
+                      'وثائق انتهت أو باقي عليها أقل من ${settings.urgentThresholdDays} يوماً',
+                  accentColor: urgentOrExpired.isNotEmpty
+                      ? AppColors.statusExpired
+                      : AppColors.statusActive,
+                  trailingWidget: Icon(
+                    Icons.warning_amber_rounded,
+                    size: 18,
+                    color: urgentOrExpired.isNotEmpty
+                        ? AppColors.statusExpired
+                        : AppColors.statusActive,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _DetailedSummaryCard(
+                  title: 'اقترب موعدها (تنبيه مبكر)',
+                  primaryValue: '${warningDocs.length}',
+                  unitLabel: 'وثيقة قريبة',
+                  subtitle:
+                      'غرامات تأخير يمكنك تفاديها: ${formatWathaiqiCurrency(avoidablePenalties, settings.currency)}',
+                  accentColor: AppColors.statusEndingSoon,
+                  trailingWidget: const Text(
+                    'للتجهيز المبكر',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _DetailedSummaryCard(
+                  title: 'سارية ومطمئنة',
+                  primaryValue: '${safeDocs.length}',
+                  unitLabel: 'وثيقة سارية',
+                  subtitle: 'صلاحيتها طويلة ولا تحتاج لأي إجراء حالياً',
+                  accentColor: AppColors.statusActive,
+                  trailingWidget: const Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 18,
+                    color: AppColors.statusActive,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () =>
+                      ref.read(wathaiqiTabProvider.notifier).setTab(4),
+                  child: _DetailedSummaryCard(
+                    title: 'كم أدخر شهرياً للتجديدات؟',
+                    primaryValue: formatWathaiqiCurrency(
+                      monthlyReserve,
+                      settings.currency,
+                    ),
+                    unitLabel: '/ شهرياً',
+                    subtitle:
+                        'لتغطية إجمالي ${formatWathaiqiCurrency(annualTotal, settings.currency)} طوال السنة',
+                    accentColor: wathaiqiPrimaryColor,
+                    trailingWidget: const Text(
+                      'فتح الحاسبة',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.bold,
+                        color: wathaiqiPrimaryColor,
+                        decoration: TextDecoration.underline,
                       ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Row(
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.s16),
+
+                // 2. 6-Month Passport Travel Rule Banner
+                if (passportAlerts.isNotEmpty) ...[
+                  InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () =>
+                        ref.read(wathaiqiTabProvider.notifier).setTab(2),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color:
+                            AppColors.statusEndingSoon.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color:
+                              AppColors.statusEndingSoon.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.flight_takeoff_rounded,
+                            color: AppColors.statusEndingSoon,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(
-                                  Icons.lightbulb_outline_rounded,
-                                  color: wathaiqiPrimaryColor,
-                                  size: 18,
-                                ),
-                                SizedBox(width: 6),
-                                Text(
-                                  'كيف تستخدم «وثائقي» في 3 خطوات؟',
+                                const Text(
+                                  'تنبيه السفر الدولي: صلاحية الجواز أقل من 6 أشهر',
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
-                                    fontSize: 13.5,
-                                    color: wathaiqiPrimaryColor,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${passportAlerts.first.title} (${passportAlerts.first.daysRemainingArabicLabel}) — تشترط أغلب الدول بقاء 180 يوماً على الأقل في الجواز للسفر.',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
                                   ),
                                 ),
                               ],
                             ),
-                            InkWell(
-                              onTap: () =>
-                                  setState(() => _showQuickGuide = false),
-                              child: const Text(
-                                'إخفاء',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: wathaiqiPrimaryColor,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        const _GuideStepRow(
-                          number: '1',
-                          title: 'أضف وثيقتك بضغطة واحدة:',
-                          description:
-                              'اختر من القوالب الجاهزة بالأسفل (هوية، جواز، تأمين، إيجار) وحدد تاريخ انتهائها بالميلادي أو الهجري.',
-                        ),
-                        const SizedBox(height: 6),
-                        const _GuideStepRow(
-                          number: '2',
-                          title: 'راقب العداد الملون:',
-                          description:
-                              'الأحمر يعني منتهية أو عاجلة جداً، البرتقالي اقترب موعدها، والأخضر سارية ومطمئنة.',
-                        ),
-                        const SizedBox(height: 6),
-                        const _GuideStepRow(
-                          number: '3',
-                          title: 'جدّد واعرف مصاريفك:',
-                          description:
-                              'اضغط زر «تجديد الآن» بعد تجديد أي وثيقة، وافتح تبويب «المصاريف» لمعرفة كم تدخر شهرياً.',
-                        ),
-                      ],
+                          ),
+                          const Icon(
+                            Icons.arrow_forward_ios_rounded,
+                            size: 14,
+                            color: AppColors.statusEndingSoon,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.s16),
                 ],
 
-                // 2. Quick 1-Tap Document Templates Strip
+                // 3. Urgent & Upcoming Action Cards
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'وثائق تحتاج انتباهك قريباً (${actionQueue.length})',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const Text(
+                            'مرتبة حسب الأقرب انتهاءً — اضغط «تجديد الآن» بعد تجديدها',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () =>
+                          ref.read(wathaiqiTabProvider.notifier).setTab(1),
+                      child: const Text(
+                        'كل الوثائق',
+                        style: TextStyle(
+                          color: wathaiqiPrimaryColor,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+
+                if (actionQueue.isEmpty)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Row(
+                        children: const [
+                          Icon(Icons.check_circle_outline,
+                              color: AppColors.statusActive, size: 32),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'كل وثائقك سارية ومطمئنة! لا توجد أي وثيقة منتهية أو قريبة الانتهاء حالياً.',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  ...actionQueue.map(
+                    (doc) => _ClearActionDocumentCard(
+                      doc: doc,
+                      settings: settings,
+                      onOpenDetails: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => WathaiqiDocumentDetailsScreen(
+                              documentId: doc.id,
+                            ),
+                          ),
+                        );
+                      },
+                      onQuickRenew: () => _showQuickRenewDialog(
+                        context,
+                        doc,
+                        settings.currency,
+                      ),
+                    ),
+                  ),
+
+                const SizedBox(height: AppSpacing.s16),
+
+                // 4. Quick Navigation Shortcuts to Other Sections
+                const Text(
+                  'أدوات وثائقي المساعدة:',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _QuickSectionShortcut(
+                        icon: Icons.calendar_month_rounded,
+                        title: 'التقويم الهجري والميلادي',
+                        subtitle: 'عرض مواعيد الانتهاء بالشهر',
+                        color: wathaiqiPrimaryColor,
+                        onTap: () =>
+                            ref.read(wathaiqiTabProvider.notifier).setTab(3),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _QuickSectionShortcut(
+                        icon: Icons.shield_rounded,
+                        title: 'بطاقة الطوارئ والسفر',
+                        subtitle: 'ملخص أرقام وثائقك للطوارئ',
+                        color: AppColors.primary,
+                        onTap: () =>
+                            ref.read(wathaiqiTabProvider.notifier).setTab(2),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.s16),
+
+                // 5. Quick 1-Tap Document Templates Strip (Relocated to bottom)
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
@@ -417,242 +695,82 @@ class _WathaiqiOverviewScreenState
                     ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.s16),
 
-                // 3. 6-Month Passport Travel Rule Banner
-                if (passportAlerts.isNotEmpty) ...[
-                  InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () =>
-                        ref.read(wathaiqiTabProvider.notifier).setTab(2),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color:
-                            AppColors.statusEndingSoon.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color:
-                              AppColors.statusEndingSoon.withValues(alpha: 0.4),
-                        ),
+                // 6. Beginner 3-Step Guide Card (Relocated to bottom)
+                if (_showQuickGuide) ...[
+                  const SizedBox(height: AppSpacing.s16),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: wathaiqiPrimaryColor.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: wathaiqiPrimaryColor.withValues(alpha: 0.3),
                       ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(
-                            Icons.flight_takeoff_rounded,
-                            color: AppColors.statusEndingSoon,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Row(
                               children: [
-                                const Text(
-                                  'تنبيه السفر الدولي: صلاحية الجواز أقل من 6 أشهر',
+                                Icon(
+                                  Icons.lightbulb_outline_rounded,
+                                  color: wathaiqiPrimaryColor,
+                                  size: 18,
+                                ),
+                                SizedBox(width: 6),
+                                Text(
+                                  'كيف تستخدم «وثائقي» في 3 خطوات؟',
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '${passportAlerts.first.title} (${passportAlerts.first.daysRemainingArabicLabel}) — تشترط أغلب الدول بقاء 180 يوماً على الأقل في الجواز للسفر.',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: AppColors.textSecondary,
+                                    fontSize: 13.5,
+                                    color: wathaiqiPrimaryColor,
                                   ),
                                 ),
                               ],
                             ),
-                          ),
-                          const Icon(
-                            Icons.arrow_forward_ios_rounded,
-                            size: 14,
-                            color: AppColors.statusEndingSoon,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.s16),
-                ],
-
-                // 4. Plain-Arabic Summary Cards (2x2 Grid)
-                Row(
-                  children: [
-                    Expanded(
-                      child: _KpiTile(
-                        title: 'تحتاج تجديد الآن',
-                        value: '${urgentOrExpired.length} وثيقة',
-                        subtitle: 'منتهية أو عاجلة جداً',
-                        color: urgentOrExpired.isNotEmpty
-                            ? AppColors.statusExpired
-                            : AppColors.statusActive,
-                        icon: Icons.warning_amber_rounded,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.s12),
-                    Expanded(
-                      child: _KpiTile(
-                        title: 'اقترب موعدها',
-                        value: '${warningDocs.length} وثيقة',
-                        subtitle:
-                            'تفادَ غرامات: ${formatWathaiqiCurrency(avoidablePenalties, settings.currency)}',
-                        color: AppColors.statusEndingSoon,
-                        icon: Icons.notifications_active_outlined,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.s12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _KpiTile(
-                        title: 'سارية ومطمئنة',
-                        value: '${safeDocs.length} وثيقة',
-                        subtitle: 'لا تحتاج إجراء حالياً',
-                        color: AppColors.statusActive,
-                        icon: Icons.verified_outlined,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.s12),
-                    Expanded(
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () =>
-                            ref.read(wathaiqiTabProvider.notifier).setTab(4),
-                        child: _KpiTile(
-                          title: 'كم أدخر شهرياً؟',
-                          value: formatWathaiqiCurrency(
-                            monthlyReserve,
-                            settings.currency,
-                          ),
-                          subtitle: 'اضغط لفتح حاسبة المصاريف',
-                          color: wathaiqiPrimaryColor,
-                          icon: Icons.calculate_outlined,
+                            InkWell(
+                              onTap: () =>
+                                  setState(() => _showQuickGuide = false),
+                              child: const Text(
+                                'إخفاء',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: wathaiqiPrimaryColor,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.s24),
-
-                // 5. Urgent & Upcoming Action Cards
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'وثائق تحتاج انتباهك قريباً (${actionQueue.length})',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                        const SizedBox(height: 10),
+                        const _GuideStepRow(
+                          number: '1',
+                          title: 'أضف وثيقتك بضغطة واحدة:',
+                          description:
+                              'اختر من القوالب الجاهزة (هوية، جواز، تأمين، إيجار) وحدد تاريخ انتهائها بالميلادي أو الهجري.',
                         ),
-                        const Text(
-                          'مرتبة حسب الأقرب انتهاءً — اضغط «تجديد الآن» بعد تجديدها',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: AppColors.textSecondary,
-                          ),
+                        const SizedBox(height: 6),
+                        const _GuideStepRow(
+                          number: '2',
+                          title: 'راقب العداد الملون:',
+                          description:
+                              'الأحمر يعني منتهية أو عاجلة جداً، البرتقالي اقترب موعدها، والأخضر سارية ومطمئنة.',
+                        ),
+                        const SizedBox(height: 6),
+                        const _GuideStepRow(
+                          number: '3',
+                          title: 'جدّد واعرف مصاريفك:',
+                          description:
+                              'اضغط زر «تجديد الآن» بعد تجديد أي وثيقة، وافتح تبويب «المصاريف» لمعرفة كم تدخر شهرياً.',
                         ),
                       ],
                     ),
-                    TextButton(
-                      onPressed: () =>
-                          ref.read(wathaiqiTabProvider.notifier).setTab(1),
-                      child: const Text(
-                        'كل الوثائق',
-                        style: TextStyle(
-                          color: wathaiqiPrimaryColor,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-
-                if (actionQueue.isEmpty)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Row(
-                        children: const [
-                          Icon(Icons.check_circle_outline,
-                              color: AppColors.statusActive, size: 32),
-                          SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'كل وثائقك سارية ومطمئنة! لا توجد أي وثيقة منتهية أو قريبة الانتهاء حالياً.',
-                              style: TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else
-                  ...actionQueue.map(
-                    (doc) => _ClearActionDocumentCard(
-                      doc: doc,
-                      settings: settings,
-                      onOpenDetails: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => WathaiqiDocumentDetailsScreen(
-                              documentId: doc.id,
-                            ),
-                          ),
-                        );
-                      },
-                      onQuickRenew: () => _showQuickRenewDialog(
-                        context,
-                        doc,
-                        settings.currency,
-                      ),
-                    ),
                   ),
-
-                const SizedBox(height: AppSpacing.s16),
-
-                // Quick Navigation Shortcuts to Other Sections
-                const Text(
-                  'أدوات وثائقي المساعدة:',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _QuickSectionShortcut(
-                        icon: Icons.calendar_month_rounded,
-                        title: 'التقويم الهجري والميلادي',
-                        subtitle: 'عرض مواعيد الانتهاء بالشهر',
-                        color: wathaiqiPrimaryColor,
-                        onTap: () =>
-                            ref.read(wathaiqiTabProvider.notifier).setTab(3),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _QuickSectionShortcut(
-                        icon: Icons.shield_rounded,
-                        title: 'بطاقة الطوارئ والسفر',
-                        subtitle: 'ملخص أرقام وثائقك للطوارئ',
-                        color: AppColors.primary,
-                        onTap: () =>
-                            ref.read(wathaiqiTabProvider.notifier).setTab(2),
-                      ),
-                    ),
-                  ],
-                ),
+                ],
                 const SizedBox(height: 24),
               ],
             ),
@@ -865,29 +983,33 @@ class _EmptyOverview extends StatelessWidget {
   }
 }
 
-class _KpiTile extends StatelessWidget {
+class _DetailedSummaryCard extends StatelessWidget {
   final String title;
-  final String value;
+  final String primaryValue;
+  final String unitLabel;
   final String subtitle;
-  final Color color;
-  final IconData icon;
+  final Color accentColor;
+  final Widget trailingWidget;
 
-  const _KpiTile({
+  const _DetailedSummaryCard({
     required this.title,
-    required this.value,
+    required this.primaryValue,
+    required this.unitLabel,
     required this.subtitle,
-    required this.color,
-    required this.icon,
+    required this.accentColor,
+    required this.trailingWidget,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.withValues(alpha: 0.2)),
+        border: Border.all(
+          color: accentColor.withValues(alpha: 0.28),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -898,35 +1020,52 @@ class _KpiTile extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: accentColor,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              trailingWidget,
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                primaryValue,
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: accentColor == wathaiqiPrimaryColor
+                      ? wathaiqiPrimaryColor
+                      : Theme.of(context).textTheme.bodyLarge?.color,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  unitLabel,
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.textSecondary,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w600,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              Icon(icon, size: 18, color: color),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Text(
             subtitle,
-            style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: AppColors.textSecondary,
+            ),
           ),
         ],
       ),
@@ -1002,7 +1141,9 @@ class _ClearActionDocumentCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${doc.holder} · ${doc.category.arabicLabel}${doc.issuer != null && doc.issuer!.isNotEmpty ? ' · ${doc.issuer}' : ''}',
+                          '${doc.holder} · ${doc.categoryDisplayLabel}'
+                          '${doc.issuer != null && doc.issuer!.isNotEmpty ? ' · ${doc.issuer}' : ''}'
+                          '${doc.reminderTime != null ? ' · الساعة ${doc.reminderTime}' : ''}',
                           style: const TextStyle(
                             fontSize: 11.5,
                             color: AppColors.textSecondary,

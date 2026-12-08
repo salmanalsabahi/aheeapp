@@ -72,7 +72,7 @@ class _WathaiqiDocumentsScreenState
             }
             if (q.isNotEmpty) {
               final text =
-                  '${doc.title} ${doc.holder} ${doc.issuer ?? ''} ${doc.documentNumber ?? ''} ${doc.category.arabicLabel}'
+                  '${doc.title} ${doc.holder} ${doc.issuer ?? ''} ${doc.documentNumber ?? ''} ${doc.categoryDisplayLabel}'
                       .toLowerCase();
               if (!text.contains(q)) return false;
             }
@@ -222,7 +222,8 @@ class _WathaiqiDocumentsScreenState
                                 children: [
                                   const SizedBox(height: 3),
                                   Text(
-                                    '${doc.holder} · ${doc.category.arabicLabel}'
+                                    '${doc.holder} · ${doc.categoryDisplayLabel}'
+                                    '${doc.reminderTime != null ? ' · الساعة ${doc.reminderTime}' : ''}'
                                     '${doc.checklist.isNotEmpty ? ' · المهام $doneTasks/${doc.checklist.length}' : ''}',
                                     style: const TextStyle(
                                       fontSize: 12,

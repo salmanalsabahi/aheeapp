@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
+import 'package:aheeapp/features/wathaiqi/data/wathaiqi_pdf_exporter.dart';
 import 'package:aheeapp/features/wathaiqi/domain/entities/wathaiqi_document.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/providers/wathaiqi_provider.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_document_details_screen.dart';
@@ -75,7 +76,43 @@ class _WathaiqiReadinessScreenState
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('الجاهزية والطوارئ')),
+      appBar: AppBar(
+        title: const Text('الجاهزية والطوارئ'),
+        actions: [
+          if (docsAsync.hasValue)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: TextButton.icon(
+                onPressed: () {
+                  final documents = docsAsync.value ?? const [];
+                  final emergencyDocs = documents
+                      .where((d) =>
+                          d.category == WathaiqiCategory.identity ||
+                          d.category == WathaiqiCategory.vehicle ||
+                          d.category == WathaiqiCategory.housing)
+                      .toList();
+                  showWathaiqiEmergencyPdfPreview(
+                    context: context,
+                    documents: emergencyDocs,
+                    maskNumbers: _maskNumbers,
+                  );
+                },
+                icon: const Icon(
+                  Icons.picture_as_pdf_outlined,
+                  size: 18,
+                  color: wathaiqiPrimaryColor,
+                ),
+                label: const Text(
+                  'طباعة / PDF',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: wathaiqiPrimaryColor,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
       body: docsAsync.when(
         loading: () => const Center(
           child: CircularProgressIndicator(color: wathaiqiPrimaryColor),
@@ -312,6 +349,21 @@ class _WathaiqiReadinessScreenState
                         },
                       ),
                       IconButton(
+                        tooltip: 'طباعة / تصدير PDF',
+                        icon: const Icon(
+                          Icons.picture_as_pdf_outlined,
+                          size: 20,
+                          color: wathaiqiPrimaryColor,
+                        ),
+                        onPressed: () {
+                          showWathaiqiEmergencyPdfPreview(
+                            context: context,
+                            documents: emergencyDocs,
+                            maskNumbers: _maskNumbers,
+                          );
+                        },
+                      ),
+                      IconButton(
                         tooltip: 'مشاركة البطاقة',
                         icon: const Icon(Icons.share_outlined, size: 20),
                         onPressed: () {
@@ -353,6 +405,29 @@ class _WathaiqiReadinessScreenState
                           );
                         }).toList(),
                       ),
+              ),
+              const SizedBox(height: AppSpacing.s12),
+              OutlinedButton.icon(
+                onPressed: () {
+                  showWathaiqiEmergencyPdfPreview(
+                    context: context,
+                    documents: emergencyDocs,
+                    maskNumbers: _maskNumbers,
+                  );
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: wathaiqiPrimaryColor,
+                  side: const BorderSide(color: wathaiqiPrimaryColor),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                label: const Text(
+                  'طباعة أو تصدير بطاقة الطوارئ (PDF)',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
               ),
             ],
           );

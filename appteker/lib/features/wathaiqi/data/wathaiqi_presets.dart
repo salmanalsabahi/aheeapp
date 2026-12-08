@@ -47,6 +47,7 @@ class WathaiqiPreset {
   final String holder;
   final String issuer;
   final int reminderDays;
+  final String reminderTime;
   final double estimatedCost;
   final double latePenalty;
   final String? renewalUrl;
@@ -59,6 +60,7 @@ class WathaiqiPreset {
     required this.holder,
     required this.issuer,
     required this.reminderDays,
+    this.reminderTime = '09:00',
     required this.estimatedCost,
     required this.latePenalty,
     this.renewalUrl,
@@ -68,6 +70,42 @@ class WathaiqiPreset {
 }
 
 const List<WathaiqiPreset> wathaiqiPresets = [
+  WathaiqiPreset(
+    title: 'جرعة علاج / دواء',
+    category: WathaiqiCategory.health,
+    holder: 'شخصي',
+    issuer: 'الوصفة الطبية',
+    reminderDays: 1,
+    reminderTime: '08:00',
+    estimatedCost: 0,
+    latePenalty: 0,
+    recurrence: WathaiqiRecurrence.daily,
+    checklist: ['تناول الجرعة في وقتها المحدد', 'التأكد من توفر الدواء قبل نفاده'],
+  ),
+  WathaiqiPreset(
+    title: 'موعد مراجعة طبية / مستشفى',
+    category: WathaiqiCategory.health,
+    holder: 'شخصي',
+    issuer: 'المستشفى / العيادة',
+    reminderDays: 2,
+    reminderTime: '09:00',
+    estimatedCost: 0,
+    latePenalty: 0,
+    recurrence: WathaiqiRecurrence.none,
+    checklist: ['تجهيز التقارير والتحاليل السابقة', 'الحضور قبل الموعد بـ 15 دقيقة'],
+  ),
+  WathaiqiPreset(
+    title: 'موعد شخصي أو مناسبة مهمة',
+    category: WathaiqiCategory.appointment,
+    holder: 'شخصي',
+    issuer: 'عام',
+    reminderDays: 3,
+    reminderTime: '10:00',
+    estimatedCost: 0,
+    latePenalty: 0,
+    recurrence: WathaiqiRecurrence.none,
+    checklist: ['تأكيد الموعد والمكان'],
+  ),
   WathaiqiPreset(
     title: 'الهوية الوطنية',
     category: WathaiqiCategory.identity,
@@ -141,7 +179,7 @@ const List<WathaiqiPreset> wathaiqiPresets = [
     checklist: ['مراجعة شروط التجديد', 'سداد الدفعة وتوثيق العقد'],
   ),
   WathaiqiPreset(
-    title: 'اشتراك الإنترنت المنزلي',
+    title: 'فاتورة الإنترنت / الكهرباء',
     category: WathaiqiCategory.subscription,
     holder: 'السكن',
     issuer: 'مزود الخدمة',
@@ -150,17 +188,6 @@ const List<WathaiqiPreset> wathaiqiPresets = [
     latePenalty: 0,
     recurrence: WathaiqiRecurrence.monthly,
     checklist: ['مراجعة الفاتورة والسداد قبل انقطاع الخدمة'],
-  ),
-  WathaiqiPreset(
-    title: 'اشتراك السحابة والخدمات الرقمية',
-    category: WathaiqiCategory.subscription,
-    holder: 'شخصي',
-    issuer: 'مزود السحابة',
-    reminderDays: 7,
-    estimatedCost: 45,
-    latePenalty: 0,
-    recurrence: WathaiqiRecurrence.monthly,
-    checklist: ['مراجعة الحاجة للاشتراك قبل التجديد التلقائي'],
   ),
 ];
 
@@ -393,7 +420,12 @@ List<MonthlyForecastBucket> buildWathaiqiForecast(
           ),
         );
       }
-      if (doc.recurrence == WathaiqiRecurrence.none) break;
+      if (doc.recurrence == WathaiqiRecurrence.none ||
+          ((doc.recurrence == WathaiqiRecurrence.daily ||
+                  doc.recurrence == WathaiqiRecurrence.weekly) &&
+              doc.estimatedCost <= 0)) {
+        break;
+      }
       cursor = doc.recurrence.addToDate(cursor);
       iterations++;
     }

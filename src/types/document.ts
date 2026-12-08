@@ -4,10 +4,16 @@ export type DocumentCategory =
   | 'housing'
   | 'subscription'
   | 'work'
-  | 'warranty';
+  | 'warranty'
+  | 'health'
+  | 'appointment'
+  | 'education'
+  | 'custom';
 
 export type RecurrenceCycle =
   | 'none'
+  | 'daily'
+  | 'weekly'
   | 'monthly'
   | 'quarterly'
   | 'semiannual'
@@ -54,10 +60,12 @@ export interface DocumentItem {
   id: string;
   title: string;
   category: DocumentCategory;
+  customCategoryLabel?: string;
   holder: string;
   documentNumber?: string;
   issuer?: string;
   expiryDate: string; // YYYY-MM-DD
+  reminderTime?: string; // HH:mm
   reminderDays: number;
   estimatedCost: number;
   latePenalty?: number;
@@ -88,9 +96,11 @@ export interface DocumentPreset {
   id: string;
   title: string;
   category: DocumentCategory;
+  customCategoryLabel?: string;
   holder: string;
   issuer: string;
   reminderDays: number;
+  reminderTime?: string;
   estimatedCost: number;
   latePenalty: number;
   renewalUrl?: string;

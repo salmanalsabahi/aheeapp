@@ -11,13 +11,29 @@ export const CATEGORY_LABELS: Record<DocumentCategory, string> = {
   identity: 'هوية وجوازات',
   vehicle: 'المركبة والمرور',
   housing: 'السكن والعقود',
-  subscription: 'اشتراكات وفواتير',
+  subscription: 'اشتراكات وفواتير وأقساط',
   work: 'العمل والتراخيص',
   warranty: 'الضمانات والأجهزة',
+  health: 'أدوية وعلاج وصحة',
+  appointment: 'مواعيد ومناسبات شخصية',
+  education: 'دراسة وتعليم وأبناء',
+  custom: 'فئة أخرى (مخصصة)',
 };
 
+export function getCategoryDisplayLabel(doc: {
+  category: DocumentCategory;
+  customCategoryLabel?: string;
+}): string {
+  if (doc.customCategoryLabel && doc.customCategoryLabel.trim()) {
+    return doc.customCategoryLabel.trim();
+  }
+  return CATEGORY_LABELS[doc.category] ?? 'عام';
+}
+
 export const RECURRENCE_LABELS: Record<RecurrenceCycle, string> = {
-  none: 'مرة واحدة (بدون تكرار)',
+  none: 'مرة واحدة (موعد محدد بدون تكرار)',
+  daily: 'يوميًا (تذكير يومي)',
+  weekly: 'أسبوعيًا (كل أسبوع)',
   monthly: 'شهريًا',
   quarterly: 'كل 3 أشهر',
   semiannual: 'كل 6 أشهر',
@@ -48,6 +64,45 @@ export const DEFAULT_SETTINGS: AppSettings = {
 };
 
 export const DOCUMENT_PRESETS: DocumentPreset[] = [
+  {
+    id: 'medication-dose',
+    title: 'جرعة علاج / دواء',
+    category: 'health',
+    holder: 'شخصي',
+    issuer: 'الوصفة الطبية',
+    reminderDays: 1,
+    reminderTime: '08:00',
+    estimatedCost: 0,
+    latePenalty: 0,
+    recurrence: 'daily',
+    checklist: ['تناول الجرعة في وقتها المحدد', 'التأكد من توفر علبة الدواء قبل نفادها'],
+  },
+  {
+    id: 'medical-appointment',
+    title: 'موعد مراجعة طبية / مستشفى',
+    category: 'health',
+    holder: 'شخصي',
+    issuer: 'المستشفى / العيادة',
+    reminderDays: 2,
+    reminderTime: '09:00',
+    estimatedCost: 0,
+    latePenalty: 0,
+    recurrence: 'none',
+    checklist: ['تجهيز التقارير والتحاليل السابقة', 'الحضور قبل الموعد بـ 15 دقيقة'],
+  },
+  {
+    id: 'personal-appointment',
+    title: 'موعد شخصي أو مناسبة مهمة',
+    category: 'appointment',
+    holder: 'شخصي',
+    issuer: 'عام',
+    reminderDays: 3,
+    reminderTime: '10:00',
+    estimatedCost: 0,
+    latePenalty: 0,
+    recurrence: 'none',
+    checklist: ['تأكيد الموعد والمكان'],
+  },
   {
     id: 'national-id',
     title: 'الهوية الوطنية',
@@ -128,7 +183,7 @@ export const DOCUMENT_PRESETS: DocumentPreset[] = [
   },
   {
     id: 'fiber-internet',
-    title: 'اشتراك الإنترنت المنزلي',
+    title: 'فاتورة الإنترنت / الكهرباء',
     category: 'subscription',
     holder: 'السكن',
     issuer: 'مزود الخدمة',
@@ -137,18 +192,6 @@ export const DOCUMENT_PRESETS: DocumentPreset[] = [
     latePenalty: 0,
     recurrence: 'monthly',
     checklist: ['مراجعة الفاتورة', 'السداد قبل انقطاع الخدمة'],
-  },
-  {
-    id: 'cloud-sub',
-    title: 'اشتراك السحابة والخدمات الرقمية',
-    category: 'subscription',
-    holder: 'شخصي',
-    issuer: 'مزود السحابة',
-    reminderDays: 7,
-    estimatedCost: 45,
-    latePenalty: 0,
-    recurrence: 'monthly',
-    checklist: ['مراجعة الحاجة للاشتراك قبل التجديد التلقائي'],
   },
 ];
 

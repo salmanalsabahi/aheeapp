@@ -249,7 +249,7 @@ class _WathaiqiDocumentDetailsScreenState
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '${doc.holder} · ${doc.category.arabicLabel}',
+                          '${doc.holder} · ${doc.categoryDisplayLabel}',
                           style: const TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 13,
@@ -347,6 +347,10 @@ class _WathaiqiDocumentDetailsScreenState
                 _MetaRow(
                   label: 'التذكير قبل',
                   value: '${doc.reminderDays} يوماً',
+                ),
+                _MetaRow(
+                  label: 'وقت التذكير بالساعة',
+                  value: 'الساعة ${doc.reminderTime ?? '09:00'}',
                 ),
               ],
             ),

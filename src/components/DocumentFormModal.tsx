@@ -67,6 +67,9 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
   const [category, setCategory] = useState<DocumentCategory>(
     initialDoc?.category ?? initialPreset?.category ?? 'identity'
   );
+  const [customCategoryLabel, setCustomCategoryLabel] = useState(
+    initialDoc?.customCategoryLabel ?? initialPreset?.customCategoryLabel ?? ''
+  );
   const [holder, setHolder] = useState(
     initialDoc?.holder ?? initialPreset?.holder ?? 'شخصي'
   );
@@ -77,6 +80,9 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
     initialDoc?.documentNumber ?? ''
   );
   const [expiryDate, setExpiryDate] = useState(defaultExpiry);
+  const [reminderTime, setReminderTime] = useState(
+    initialDoc?.reminderTime ?? initialPreset?.reminderTime ?? '09:00'
+  );
   const [dateInputMode, setDateInputMode] = useState<'gregorian' | 'hijri'>(
     'gregorian'
   );
@@ -151,9 +157,11 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
   const applyPreset = (preset: DocumentPreset) => {
     setTitle(preset.title);
     setCategory(preset.category);
+    setCustomCategoryLabel(preset.customCategoryLabel ?? '');
     setHolder(preset.holder);
     setIssuer(preset.issuer);
     setReminderDays(preset.reminderDays);
+    if (preset.reminderTime) setReminderTime(preset.reminderTime);
     setEstimatedCost(preset.estimatedCost);
     setLatePenalty(preset.latePenalty);
     setRenewalUrl(preset.renewalUrl ?? '');
@@ -274,11 +282,16 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
       {
         title: title.trim(),
         category,
+        customCategoryLabel:
+          category === 'custom' && customCategoryLabel.trim()
+            ? customCategoryLabel.trim()
+            : undefined,
         holder: holder.trim() || 'شخصي',
         issuer: issuer.trim() || undefined,
         documentNumber: documentNumber.trim() || undefined,
         expiryDate,
-        reminderDays: Math.max(1, Number(reminderDays) || 30),
+        reminderTime: reminderTime.trim() || '09:00',
+        reminderDays: Math.max(0, Number(reminderDays) ?? 30),
         estimatedCost: Math.max(0, Number(estimatedCost) || 0),
         latePenalty: Math.max(0, Number(latePenalty) || 0),
         renewalUrl: cleanUrl ? sanitizeExternalUrl(cleanUrl) ?? undefined : undefined,
@@ -298,10 +311,12 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
           <div>
             <h2 className="text-base font-bold text-[var(--text-primary)]">
-              {isEditing ? 'تعديل بيانات الوثيقة' : 'إضافة وثيقة أو التزام جديد'}
+              {isEditing
+                ? 'تعديل بيانات التذكير أو الوثيقة'
+                : 'إضافة تذكير عام (وثيقة، موعد، علاج، فاتورة...)'}
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
-              أدخل البيانات يدويًا، اختر قالبًا جاهزًا، أو صوّر الوثيقة للاستخراج التلقائي.
+              يمكنك إضافة أي شيء تريد تذكيرك به: وثيقة رسمية، موعد طبي، جرعة علاج، أو التزام مالي.
             </p>
           </div>
           <button
@@ -323,10 +338,10 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
                   <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
                   <div>
                     <p className="text-xs font-bold text-[var(--text-primary)]">
-                      القراءة الذكية من صورة الوثيقة أو الفاتورة
+                      القراءة الذكية من صورة الوثيقة أو الفاتورة أو الروشتة
                     </p>
                     <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                      ارفع صورة الوثيقة لاستخراج العنوان، الرقم، تاريخ الانتهاء (هجري/ميلادي)، والتكلفة تلقائيًا.
+                      ارفع صورة الوثيقة أو الموعد لاستخراج العنوان، التاريخ (هجري/ميلادي)، والتكلفة تلقائيًا.
                     </p>
                   </div>
                 </div>
@@ -344,7 +359,7 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
                   ) : (
                     <>
                       <Camera className="h-3.5 w-3.5" />
-                      مسح وثيقة
+                      مسح صورة
                     </>
                   )}
                 </button>
@@ -367,7 +382,7 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
             {!isEditing && (
               <div>
                 <p className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
-                  قوالب سريعة:
+                  قوالب سريعة جاهزة (علاج، مواعيد، وثائق، فواتير):
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {DOCUMENT_PRESETS.map((preset) => (
@@ -377,7 +392,7 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
                       onClick={() => applyPreset(preset)}
                       className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
                     >
-                      {preset.title}
+                      + {preset.title}
                     </button>
                   ))}
                 </div>
@@ -388,21 +403,21 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-[var(--text-secondary)]">
-                  اسم الوثيقة أو الالتزام *
+                  اسم الوثيقة / الموعد / العلاج / الالتزام *
                 </label>
                 <input
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="مثال: تأمين السيارة، جواز السفر، عقد الإيجار..."
+                  placeholder="مثال: علاج الضغط، موعد أسنان، تأمين السيارة، جواز السفر..."
                   className="mt-1.5 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-[var(--text-secondary)]">
-                  الفئة
+                  الفئة / نوع التذكير
                 </label>
                 <select
                   value={category}
@@ -417,16 +432,32 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
                 </select>
               </div>
 
+              {category === 'custom' && (
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--accent-primary)]">
+                    اسم الفئة المخصصة (اكتب أي تصنيف تريده) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={customCategoryLabel}
+                    onChange={(e) => setCustomCategoryLabel(e.target.value)}
+                    placeholder="مثال: أدوية الوالد، المزرعة، ديون، مناسبات..."
+                    className="mt-1.5 w-full rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-subtle)] px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none"
+                  />
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-semibold text-[var(--text-secondary)]">
-                  المالك / الملف
+                  لمن يخص؟ (المالك / الشخص / الملف)
                 </label>
                 <input
                   type="text"
                   list="holder-suggestions"
                   value={holder}
                   onChange={(e) => setHolder(e.target.value)}
-                  placeholder="شخصي، المركبة، السكن..."
+                  placeholder="شخصي، الوالد، العائلة، المركبة، السكن..."
                   className="mt-1.5 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 />
                 <datalist id="holder-suggestions">
@@ -438,36 +469,36 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-[var(--text-secondary)]">
-                  الرقم المرجعي / رقم الوثيقة
+                  الرقم المرجعي / الجرعة / رقم الملف (اختياري)
                 </label>
                 <input
                   type="text"
                   value={documentNumber}
                   onChange={(e) => setDocumentNumber(e.target.value)}
-                  placeholder="اختياري"
-                  className="mt-1.5 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 font-mono text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                  placeholder="مثال: رقم الوثيقة، أو حبة بعد الأكل..."
+                  className="mt-1.5 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-[var(--text-secondary)]">
-                  الجهة المصدرة
+                  الجهة / المستشفى / المكان (اختياري)
                 </label>
                 <input
                   type="text"
                   value={issuer}
                   onChange={(e) => setIssuer(e.target.value)}
-                  placeholder="مثال: الجوازات، منصة إيجار..."
+                  placeholder="مثال: مستشفى، عيادة، الجوازات، منصة إيجار..."
                   className="mt-1.5 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 />
               </div>
             </div>
 
-            {/* Dual Gregorian | Hijri Date Picker */}
+            {/* Dual Gregorian | Hijri Date Picker + Time of Day */}
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="text-xs font-bold text-[var(--text-primary)]">
-                  تاريخ الانتهاء / الاستحقاق *
+                  تاريخ الموعد / الانتهاء / الاستحقاق *
                 </label>
                 <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
                   <button
@@ -496,24 +527,37 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
               </div>
 
               {dateInputMode === 'gregorian' ? (
-                <div className="mt-3">
-                  <input
-                    type="date"
-                    required
-                    value={expiryDate}
-                    onChange={(e) => syncGregorianToHijri(e.target.value)}
-                    className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 tabular-nums text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                  />
-                  <p className="mt-1.5 tabular-nums text-xs text-[var(--text-muted)]">
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <span className="text-[11px] text-[var(--text-muted)]">التاريخ الميلادي</span>
+                    <input
+                      type="date"
+                      required
+                      value={expiryDate}
+                      onChange={(e) => syncGregorianToHijri(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 tabular-nums text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-[var(--text-muted)]">وقت التذكير (الساعة)</span>
+                    <input
+                      type="time"
+                      value={reminderTime}
+                      onChange={(e) => setReminderTime(e.target.value || '09:00')}
+                      className="mt-1 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 tabular-nums text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    />
+                  </div>
+                  <p className="sm:col-span-3 tabular-nums text-xs text-[var(--text-muted)]">
                     الموافق هجريًا:{' '}
                     <strong className="text-[var(--text-primary)]">
                       {formatHijriDate(expiryDate)}
-                    </strong>
+                    </strong>{' '}
+                    · الساعة: <strong className="text-[var(--text-primary)]">{reminderTime}</strong>
                   </p>
                 </div>
               ) : (
                 <div className="mt-3 space-y-2">
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <div>
                       <span className="text-[11px] text-[var(--text-muted)]">اليوم</span>
                       <select
@@ -563,12 +607,22 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
                         className="mt-1 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 tabular-nums text-sm text-[var(--text-primary)]"
                       />
                     </div>
+                    <div>
+                      <span className="text-[11px] text-[var(--text-muted)]">وقت التذكير</span>
+                      <input
+                        type="time"
+                        value={reminderTime}
+                        onChange={(e) => setReminderTime(e.target.value || '09:00')}
+                        className="mt-1 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 tabular-nums text-sm text-[var(--text-primary)]"
+                      />
+                    </div>
                   </div>
                   <p className="tabular-nums text-xs text-[var(--text-muted)]">
                     الموافق ميلاديًا:{' '}
                     <strong className="text-[var(--text-primary)]">
                       {formatGregorianDate(expiryDate)} ({expiryDate})
-                    </strong>
+                    </strong>{' '}
+                    · الساعة: <strong className="text-[var(--text-primary)]">{reminderTime}</strong>
                   </p>
                 </div>
               )}
@@ -578,7 +632,7 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="col-span-2 sm:col-span-2">
                 <label className="block text-xs font-semibold text-[var(--text-secondary)]">
-                  دورة التجديد
+                  دورة التكرار / التجديد
                 </label>
                 <select
                   value={recurrence}
@@ -599,17 +653,17 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
                 </label>
                 <input
                   type="number"
-                  min={1}
+                  min={0}
                   max={365}
                   value={reminderDays}
-                  onChange={(e) => setReminderDays(Number(e.target.value) || 30)}
+                  onChange={(e) => setReminderDays(Math.max(0, Number(e.target.value) || 0))}
                   className="mt-1.5 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 tabular-nums text-sm text-[var(--text-primary)]"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-[var(--text-secondary)]">
-                  التكلفة التقديرية
+                  التكلفة التقديرية (إن وجدت)
                 </label>
                 <input
                   type="number"

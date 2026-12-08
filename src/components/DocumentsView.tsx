@@ -8,7 +8,7 @@ import {
   Search,
   SlidersHorizontal,
 } from 'lucide-react';
-import { CATEGORY_LABELS, RECURRENCE_LABELS } from '../data/presets';
+import { CATEGORY_LABELS, getCategoryDisplayLabel, RECURRENCE_LABELS } from '../data/presets';
 import type {
   AppSettings,
   ComputedDocument,
@@ -96,7 +96,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
           doc.issuer ?? '',
           doc.documentNumber ?? '',
           doc.notes ?? '',
-          CATEGORY_LABELS[doc.category],
+          getCategoryDisplayLabel(doc),
         ]
           .join(' ')
           .toLowerCase();
@@ -257,7 +257,13 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-muted)]">
                       <span>{doc.holder}</span>
                       <span>·</span>
-                      <span>{CATEGORY_LABELS[doc.category]}</span>
+                      <span>{getCategoryDisplayLabel(doc)}</span>
+                      {doc.reminderTime && (
+                        <>
+                          <span>·</span>
+                          <span className="tabular-nums">الساعة {doc.reminderTime}</span>
+                        </>
+                      )}
                       {doc.issuer && (
                         <>
                           <span>·</span>

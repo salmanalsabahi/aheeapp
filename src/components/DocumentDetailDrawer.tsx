@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { CATEGORY_LABELS, RECURRENCE_LABELS } from '../data/presets';
+import { getCategoryDisplayLabel, RECURRENCE_LABELS } from '../data/presets';
 import type {
   AppSettings,
   ComputedDocument,
@@ -128,7 +128,7 @@ export const DocumentDetailDrawer: React.FC<DocumentDetailDrawerProps> = ({
               <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
                 <span>{doc.holder}</span>
                 <span>·</span>
-                <span>{CATEGORY_LABELS[doc.category]}</span>
+                <span>{getCategoryDisplayLabel(doc)}</span>
               </div>
               <h2 className="mt-1 truncate text-lg font-bold text-[var(--text-primary)]">
                 {doc.title}
@@ -241,9 +241,9 @@ export const DocumentDetailDrawer: React.FC<DocumentDetailDrawerProps> = ({
               </div>
 
               <div>
-                <span className="text-[var(--text-muted)]">التذكير المبكر</span>
+                <span className="text-[var(--text-muted)]">التذكير المبكر والوقت</span>
                 <div className="mt-0.5 tabular-nums font-semibold text-[var(--text-primary)]">
-                  قبل {doc.reminderDays} يومًا
+                  قبل {doc.reminderDays} يومًا · الساعة {doc.reminderTime || '09:00'}
                 </div>
               </div>
             </div>

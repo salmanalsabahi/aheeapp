@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
+import 'package:aheeapp/features/wathaiqi/data/wathaiqi_pdf_exporter.dart';
 import 'package:aheeapp/features/wathaiqi/data/wathaiqi_presets.dart';
 import 'package:aheeapp/features/wathaiqi/domain/entities/wathaiqi_document.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/providers/wathaiqi_provider.dart';
@@ -22,6 +23,26 @@ class _WathaiqiFinancialScreenState
   double _bufferRate = 0.10;
   int _selectedMonthIndex = 0;
 
+  void _openPdfPreview({
+    required List<WathaiqiMonthForecast> forecast,
+    required double annualBase,
+    required double annualBuffered,
+    required double monthlyContribution,
+    required double seedCushion,
+    required String currency,
+  }) {
+    showWathaiqiFinancialPdfPreview(
+      context: context,
+      forecast: forecast,
+      annualBase: annualBase,
+      annualBuffered: annualBuffered,
+      monthlyContribution: monthlyContribution,
+      seedCushion: seedCushion,
+      bufferRate: _bufferRate,
+      currency: currency,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final docsAsync = ref.watch(wathaiqiDocumentsProvider);
@@ -29,7 +50,60 @@ class _WathaiqiFinancialScreenState
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('صندوق التجديدات')),
+      appBar: AppBar(
+        title: const Text('صندوق التجديدات'),
+        actions: [
+          if (docsAsync.hasValue)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: TextButton.icon(
+                onPressed: () {
+                  final documents = docsAsync.value ?? const [];
+                  final forecast =
+                      buildWathaiqiForecast(documents, monthsCount: 12);
+                  final annualBase = forecast.fold<double>(
+                    0,
+                    (sum, b) => sum + b.totalCost,
+                  );
+                  final annualBuffered =
+                      (annualBase * (1 + _bufferRate)).ceilToDouble();
+                  final monthlyContribution =
+                      (annualBuffered / 12).ceilToDouble();
+                  double runningBalance = 0;
+                  double lowestBalance = 0;
+                  for (final b in forecast) {
+                    runningBalance += monthlyContribution - b.totalCost;
+                    if (runningBalance < lowestBalance) {
+                      lowestBalance = runningBalance;
+                    }
+                  }
+                  final seedCushion =
+                      lowestBalance < 0 ? lowestBalance.abs() : 0.0;
+                  _openPdfPreview(
+                    forecast: forecast,
+                    annualBase: annualBase,
+                    annualBuffered: annualBuffered,
+                    monthlyContribution: monthlyContribution,
+                    seedCushion: seedCushion,
+                    currency: settings.currency,
+                  );
+                },
+                icon: const Icon(
+                  Icons.picture_as_pdf_outlined,
+                  size: 18,
+                  color: wathaiqiPrimaryColor,
+                ),
+                label: const Text(
+                  'طباعة / PDF',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: wathaiqiPrimaryColor,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
       body: docsAsync.when(
         loading: () => const Center(
           child: CircularProgressIndicator(color: wathaiqiPrimaryColor),
@@ -73,7 +147,7 @@ class _WathaiqiFinancialScreenState
           return ListView(
             padding: AppSpacing.edgeInsetsAll16,
             children: [
-              // Safety Buffer Toggle
+              // Safety Buffer Toggle + Quick PDF Action
               Row(
                 children: [
                   const Text(
@@ -338,11 +412,45 @@ class _WathaiqiFinancialScreenState
               ],
 
               const SizedBox(height: AppSpacing.s24),
-              Text(
-                'جدول خطة صندوق التجديدات (12 شهراً)',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      'جدول خطة صندوق التجديدات (12 شهراً)',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _openPdfPreview(
+                      forecast: forecast,
+                      annualBase: annualBase,
+                      annualBuffered: annualBuffered,
+                      monthlyContribution: monthlyContribution,
+                      seedCushion: seedCushion,
+                      currency: settings.currency,
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: wathaiqiPrimaryColor,
+                      side: const BorderSide(color: wathaiqiPrimaryColor),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: const Icon(Icons.print_outlined, size: 16),
+                    label: const Text(
+                      'طباعة / PDF',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
               Card(
@@ -397,6 +505,29 @@ class _WathaiqiFinancialScreenState
                       );
                     }).toList();
                   }(),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s16),
+              FilledButton.icon(
+                onPressed: () => _openPdfPreview(
+                  forecast: forecast,
+                  annualBase: annualBase,
+                  annualBuffered: annualBuffered,
+                  monthlyContribution: monthlyContribution,
+                  seedCushion: seedCushion,
+                  currency: settings.currency,
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: wathaiqiPrimaryColor,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.picture_as_pdf),
+                label: const Text(
+                  'طباعة أو تصدير خطة الصندوق (PDF)',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
               ),
             ],

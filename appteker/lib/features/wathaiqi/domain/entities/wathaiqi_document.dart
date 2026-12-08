@@ -8,16 +8,24 @@ enum WathaiqiCategory {
   vehicle,
   housing,
   subscription,
+  health,
+  appointment,
+  education,
   work,
-  warranty;
+  warranty,
+  custom;
 
   String get arabicLabel => switch (this) {
         WathaiqiCategory.identity => 'هوية وجوازات',
         WathaiqiCategory.vehicle => 'المركبة والمرور',
         WathaiqiCategory.housing => 'السكن والعقود',
-        WathaiqiCategory.subscription => 'اشتراكات وفواتير',
+        WathaiqiCategory.subscription => 'اشتراكات وفواتير وأقساط',
+        WathaiqiCategory.health => 'أدوية وعلاج وصحة',
+        WathaiqiCategory.appointment => 'مواعيد ومناسبات شخصية',
+        WathaiqiCategory.education => 'دراسة وتعليم وأبناء',
         WathaiqiCategory.work => 'العمل والتراخيص',
         WathaiqiCategory.warranty => 'الضمانات والأجهزة',
+        WathaiqiCategory.custom => 'فئة أخرى (مخصصة — تكتبها بنفسك)',
       };
 
   IconData get icon => switch (this) {
@@ -25,13 +33,18 @@ enum WathaiqiCategory {
         WathaiqiCategory.vehicle => Icons.directions_car_outlined,
         WathaiqiCategory.housing => Icons.home_outlined,
         WathaiqiCategory.subscription => Icons.receipt_long_outlined,
+        WathaiqiCategory.health => Icons.medication_outlined,
+        WathaiqiCategory.appointment => Icons.event_available_outlined,
+        WathaiqiCategory.education => Icons.school_outlined,
         WathaiqiCategory.work => Icons.work_outline,
         WathaiqiCategory.warranty => Icons.verified_outlined,
+        WathaiqiCategory.custom => Icons.category_outlined,
       };
 
   static WathaiqiCategory fromString(String value) {
+    final clean = value.split('|').first;
     return WathaiqiCategory.values.firstWhere(
-      (c) => c.name == value,
+      (c) => c.name == clean,
       orElse: () => WathaiqiCategory.identity,
     );
   }
@@ -39,6 +52,8 @@ enum WathaiqiCategory {
 
 enum WathaiqiRecurrence {
   none,
+  daily,
+  weekly,
   monthly,
   quarterly,
   semiannual,
@@ -48,7 +63,9 @@ enum WathaiqiRecurrence {
   tenYears;
 
   String get arabicLabel => switch (this) {
-        WathaiqiRecurrence.none => 'مرة واحدة (بدون تكرار)',
+        WathaiqiRecurrence.none => 'مرة واحدة (موعد محدد بدون تكرار)',
+        WathaiqiRecurrence.daily => 'يومياً (تذكير يومي كالعلاج)',
+        WathaiqiRecurrence.weekly => 'أسبوعياً (كل أسبوع)',
         WathaiqiRecurrence.monthly => 'شهرياً',
         WathaiqiRecurrence.quarterly => 'كل 3 أشهر',
         WathaiqiRecurrence.semiannual => 'كل 6 أشهر',
@@ -68,6 +85,8 @@ enum WathaiqiRecurrence {
   static WathaiqiRecurrence fromDbValue(String value) {
     return switch (value) {
       'none' => WathaiqiRecurrence.none,
+      'daily' => WathaiqiRecurrence.daily,
+      'weekly' => WathaiqiRecurrence.weekly,
       'monthly' => WathaiqiRecurrence.monthly,
       'quarterly' => WathaiqiRecurrence.quarterly,
       'semiannual' => WathaiqiRecurrence.semiannual,
@@ -80,9 +99,18 @@ enum WathaiqiRecurrence {
   }
 
   DateTime addToDate(DateTime base) {
+    if (this == WathaiqiRecurrence.daily) {
+      return base.add(const Duration(days: 1));
+    }
+    if (this == WathaiqiRecurrence.weekly) {
+      return base.add(const Duration(days: 7));
+    }
     int year = base.year;
     int month = base.month;
     switch (this) {
+      case WathaiqiRecurrence.daily:
+      case WathaiqiRecurrence.weekly:
+        break;
       case WathaiqiRecurrence.monthly:
         month += 1;
         break;
@@ -190,10 +218,12 @@ class WathaiqiDocument {
   final String userId;
   final String title;
   final WathaiqiCategory category;
+  final String? customCategoryLabel;
   final String holder;
   final String? documentNumber;
   final String? issuer;
   final DateTime expiryDate;
+  final String reminderTime; // HH:mm
   final int reminderDays;
   final double estimatedCost;
   final double latePenalty;
@@ -210,10 +240,12 @@ class WathaiqiDocument {
     required this.userId,
     required this.title,
     required this.category,
+    this.customCategoryLabel,
     required this.holder,
     this.documentNumber,
     this.issuer,
     required this.expiryDate,
+    this.reminderTime = '09:00',
     this.reminderDays = 30,
     this.estimatedCost = 0,
     this.latePenalty = 0,
@@ -225,6 +257,34 @@ class WathaiqiDocument {
     required this.createdAt,
     required this.updatedAt,
   });
+
+  String get categoryDisplayLabel {
+    if (customCategoryLabel != null && customCategoryLabel!.trim().isNotEmpty) {
+      return customCategoryLabel!.trim();
+    }
+    if (category == WathaiqiCategory.custom) {
+      return 'فئة مخصصة';
+    }
+    return category.arabicLabel;
+  }
+
+  int get reminderHour {
+    final parts = reminderTime.split(':');
+    if (parts.isNotEmpty) {
+      final h = int.tryParse(parts.first);
+      if (h != null && h >= 0 && h <= 23) return h;
+    }
+    return 9;
+  }
+
+  int get reminderMinute {
+    final parts = reminderTime.split(':');
+    if (parts.length > 1) {
+      final m = int.tryParse(parts[1]);
+      if (m != null && m >= 0 && m <= 59) return m;
+    }
+    return 0;
+  }
 
   int get daysRemaining {
     final now = DateTime.now();
@@ -295,12 +355,15 @@ class WathaiqiDocument {
   WathaiqiDocument copyWith({
     String? title,
     WathaiqiCategory? category,
+    String? customCategoryLabel,
+    bool clearCustomCategoryLabel = false,
     String? holder,
     String? documentNumber,
     bool clearDocumentNumber = false,
     String? issuer,
     bool clearIssuer = false,
     DateTime? expiryDate,
+    String? reminderTime,
     int? reminderDays,
     double? estimatedCost,
     double? latePenalty,
@@ -318,12 +381,16 @@ class WathaiqiDocument {
       userId: userId,
       title: title ?? this.title,
       category: category ?? this.category,
+      customCategoryLabel: clearCustomCategoryLabel
+          ? null
+          : (customCategoryLabel ?? this.customCategoryLabel),
       holder: holder ?? this.holder,
       documentNumber: clearDocumentNumber
           ? null
           : (documentNumber ?? this.documentNumber),
       issuer: clearIssuer ? null : (issuer ?? this.issuer),
       expiryDate: expiryDate ?? this.expiryDate,
+      reminderTime: reminderTime ?? this.reminderTime,
       reminderDays: reminderDays ?? this.reminderDays,
       estimatedCost: estimatedCost ?? this.estimatedCost,
       latePenalty: latePenalty ?? this.latePenalty,
@@ -338,11 +405,19 @@ class WathaiqiDocument {
   }
 
   Map<String, dynamic> toDbMap() {
+    final cleanCustom =
+        (customCategoryLabel?.trim().replaceAll('|', ' ') ?? '');
+    final cleanTime = reminderTime.trim().isEmpty ? '09:00' : reminderTime.trim();
+    final encodedCategory =
+        (cleanCustom.isNotEmpty || cleanTime != '09:00')
+            ? '${category.name}|$cleanCustom|$cleanTime'
+            : category.name;
+
     return {
       DatabaseConstants.colId: id,
       DatabaseConstants.colUserId: userId,
       DatabaseConstants.colTitle: title,
-      DatabaseConstants.colCategory: category.name,
+      DatabaseConstants.colCategory: encodedCategory,
       DatabaseConstants.colHolder: holder,
       DatabaseConstants.colDocumentNumber: documentNumber,
       DatabaseConstants.colIssuer: issuer,
@@ -383,17 +458,29 @@ class WathaiqiDocument {
           .toList();
     } catch (_) {}
 
+    final rawCat = map[DatabaseConstants.colCategory] as String? ?? 'identity';
+    final catParts = rawCat.split('|');
+    final parsedCategory = WathaiqiCategory.fromString(catParts.first);
+    final parsedCustomLabel =
+        (catParts.length > 1 && catParts[1].trim().isNotEmpty)
+            ? catParts[1].trim()
+            : null;
+    final parsedReminderTime =
+        (catParts.length > 2 && catParts[2].trim().isNotEmpty)
+            ? catParts[2].trim()
+            : '09:00';
+
     return WathaiqiDocument(
       id: map[DatabaseConstants.colId] as String,
       userId: map[DatabaseConstants.colUserId] as String,
       title: map[DatabaseConstants.colTitle] as String,
-      category: WathaiqiCategory.fromString(
-        map[DatabaseConstants.colCategory] as String? ?? 'identity',
-      ),
+      category: parsedCategory,
+      customCategoryLabel: parsedCustomLabel,
       holder: map[DatabaseConstants.colHolder] as String? ?? 'شخصي',
       documentNumber: map[DatabaseConstants.colDocumentNumber] as String?,
       issuer: map[DatabaseConstants.colIssuer] as String?,
       expiryDate: DateTime.parse(map[DatabaseConstants.colExpiryDate] as String),
+      reminderTime: parsedReminderTime,
       reminderDays: (map[DatabaseConstants.colReminderDays] as int?) ?? 30,
       estimatedCost:
           (map[DatabaseConstants.colEstimatedCost] as num?)?.toDouble() ?? 0.0,

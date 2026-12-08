@@ -108,26 +108,61 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
   Future<void> _scheduleNotificationsForDoc(WathaiqiDocument doc) async {
     try {
       final service = LocalNotificationService();
-      final offsets = <int>{doc.reminderDays, 7, 1, 0}.toList();
       final soundId = ref.read(settingsProvider).notificationSound;
+      final int hour = doc.reminderHour;
+      final int minute = doc.reminderMinute;
+
+      // Cancel up to 8 previous slots for this item
+      for (var s = 1; s <= 8; s++) {
+        await service.cancelNotification(_notificationIdFor(doc.id, s));
+      }
+
+      if (doc.recurrence == WathaiqiRecurrence.daily) {
+        // Schedule daily medication/habit reminder at exact hour:minute for upcoming 7 days
+        final now = DateTime.now();
+        var slot = 0;
+        for (int dayOffset = 0; dayOffset < 7; dayOffset++) {
+          final day = now.add(Duration(days: dayOffset));
+          final scheduledAt = DateTime(
+            day.year,
+            day.month,
+            day.day,
+            hour,
+            minute,
+          );
+          if (scheduledAt.isAfter(now)) {
+            slot++;
+            await service.scheduleNotification(
+              id: _notificationIdFor(doc.id, slot),
+              title: 'موعد التذكير اليومي: ${doc.title}',
+              body:
+                  'حان الآن موعد "${doc.title}" (${doc.holder})${doc.documentNumber != null ? ' — ${doc.documentNumber}' : ''}.',
+              scheduledDate: scheduledAt,
+              payload: doc.id,
+              sound: soundId,
+            );
+          }
+        }
+        return;
+      }
+
+      final offsets = <int>{doc.reminderDays, 7, 1, 0}.toList();
       var slot = 0;
       for (final daysBefore in offsets) {
         slot++;
         final notifId = _notificationIdFor(doc.id, slot);
-        await service.cancelNotification(notifId);
-
         final targetDay = doc.expiryDate.subtract(Duration(days: daysBefore));
         final scheduledAt = DateTime(
           targetDay.year,
           targetDay.month,
           targetDay.day,
-          9,
-          0,
+          hour,
+          minute,
         );
         if (scheduledAt.isAfter(DateTime.now())) {
           final String bodyText = daysBefore == 0
-              ? 'اليوم ينتهي موعد "${doc.title}" (${doc.holder}). بادر بالتجديد لتفادي الغرامة.'
-              : 'باقي $daysBefore يوماً على انتهاء "${doc.title}" (${doc.holder}) بتاريخ ${WathaiqiDocument.formatIsoDate(doc.expiryDate)}.';
+              ? 'اليوم هو موعد "${doc.title}" (${doc.holder}) الساعة ${doc.reminderTime}.'
+              : 'باقي $daysBefore يوماً على موعد "${doc.title}" (${doc.holder}) بتاريخ ${WathaiqiDocument.formatIsoDate(doc.expiryDate)}.';
           await service.scheduleNotification(
             id: notifId,
             title: 'تذكير وثائقي: ${doc.title}',
@@ -146,7 +181,7 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
   Future<void> _cancelNotificationsForDoc(String docId) async {
     try {
       final service = LocalNotificationService();
-      for (var slot = 1; slot <= 5; slot++) {
+      for (var slot = 1; slot <= 8; slot++) {
         await service.cancelNotification(_notificationIdFor(docId, slot));
       }
     } catch (_) {
@@ -195,10 +230,12 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
   Future<void> addDocument({
     required String title,
     required WathaiqiCategory category,
+    String? customCategoryLabel,
     required String holder,
     String? documentNumber,
     String? issuer,
     required DateTime expiryDate,
+    String reminderTime = '09:00',
     required int reminderDays,
     required double estimatedCost,
     required double latePenalty,
@@ -216,13 +253,18 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
       userId: user.id,
       title: title.trim(),
       category: category,
+      customCategoryLabel:
+          customCategoryLabel?.trim().isEmpty == true
+              ? null
+              : customCategoryLabel?.trim(),
       holder: holder.trim().isEmpty ? 'شخصي' : holder.trim(),
       documentNumber: documentNumber?.trim().isEmpty == true
           ? null
           : documentNumber?.trim(),
       issuer: issuer?.trim().isEmpty == true ? null : issuer?.trim(),
       expiryDate: expiryDate,
-      reminderDays: reminderDays.clamp(1, 365),
+      reminderTime: reminderTime.trim().isEmpty ? '09:00' : reminderTime.trim(),
+      reminderDays: reminderDays.clamp(0, 365),
       estimatedCost: estimatedCost < 0 ? 0 : estimatedCost,
       latePenalty: latePenalty < 0 ? 0 : latePenalty,
       renewalUrl: WathaiqiDocument.sanitizeUrl(renewalUrl),

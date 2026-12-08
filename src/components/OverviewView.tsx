@@ -11,7 +11,7 @@ import {
   Plus,
   RefreshCw,
 } from 'lucide-react';
-import { CATEGORY_LABELS, DOCUMENT_PRESETS } from '../data/presets';
+import { DOCUMENT_PRESETS, getCategoryDisplayLabel } from '../data/presets';
 import type {
   AppSettings,
   AppView,
@@ -159,20 +159,27 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-            أهلاً بك في وثائقي
+            الرئيسية — ملخص وثائقي
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            مكان واحد يذكّرك بمواعيد انتهاء وثائقك (الهوية، الجواز، التأمين، الإيجار) ويحسب لك مصاريف تجديدها.
+            نظرة فورية على حالة وثائقك، المواعيد العاجلة، والادخار الشهري المطلوب للتجديدات.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="#quick-presets-section"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--accent-primary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--accent-primary-soft)] whitespace-nowrap shrink-0"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            قوالب سريعة
+          </a>
           <button
             type="button"
             onClick={toggleGuide}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0"
           >
             <HelpCircle className="h-3.5 w-3.5" />
-            {showGuide ? 'إخفاء شرح الاستخدام' : 'كيف أستخدم التطبيق؟'}
+            {showGuide ? 'إخفاء التعليمات' : 'تعليمات الاستخدام'}
           </button>
           <button
             type="button"
@@ -201,120 +208,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </div>
 
-      {/* Step-by-Step Beginner Guide */}
-      {showGuide && (
-        <section className="rounded-xl border border-[var(--border-strong)] bg-[var(--accent-primary-soft)] p-5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-[var(--text-primary)]">
-              كيف يعمل تطبيق «وثائقي» في 3 خطوات بسيطة؟
-            </h2>
-            <button
-              type="button"
-              onClick={toggleGuide}
-              className="text-xs font-semibold text-[var(--accent-primary)] hover:underline whitespace-nowrap shrink-0"
-            >
-              فهمت، إخفاء الدليل
-            </button>
-          </div>
-          <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="border-t border-[var(--border-subtle)] pt-3 md:border-t-0 md:pt-0">
-              <div className="text-xs font-bold text-[var(--accent-primary)]">
-                01. أضف وثيقتك من قالب جاهز
-              </div>
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                اضغط على أي قالب بالأسفل (مثل: جواز السفر، تأمين السيارة، عقد الإيجار) وحدد تاريخ انتهائها بالميلادي أو الهجري.
-              </p>
-            </div>
-            <div className="border-t border-[var(--border-subtle)] pt-3 md:border-t-0 md:pt-0">
-              <div className="text-xs font-bold text-[var(--accent-primary)]">
-                02. تابِع ما اقترب موعده
-              </div>
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                التطبيق يرتب وثائقك تلقائياً: فالأحمر يعني «منتهية أو عاجلة»، والبرتقالي «اقترب موعدها»، والأخضر «سارية ومطمئنة».
-              </p>
-            </div>
-            <div className="border-t border-[var(--border-subtle)] pt-3 md:border-t-0 md:pt-0">
-              <div className="text-xs font-bold text-[var(--accent-primary)]">
-                03. جدّد بضغطة واعرف مصاريفك
-              </div>
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                عند تجديد أي وثيقة اضغط زر «تسجيل التجديد» ليتم تمديد تاريخها تلقائياً، وافتح «حاسبة المصاريف» لتعرف كم تدخر شهرياً.
-              </p>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Quick 1-Tap Document Templates Strip */}
-      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-sm font-bold text-[var(--text-primary)]">
-              إضافة سريعة بضغطة واحدة (قوالب جاهزة)
-            </h2>
-            <p className="text-xs text-[var(--text-muted)]">
-              اختر نوع الوثيقة لتفتح لك استمارة جاهزة بكل بياناتها، ويتبقى عليك فقط تحديد تاريخ الانتهاء:
-            </p>
-          </div>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {DOCUMENT_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => onAddWithPreset(preset)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--accent-primary-soft)] hover:text-[var(--accent-primary)] whitespace-nowrap shrink-0"
-            >
-              <Plus className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              {preset.title}
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={onAddNew}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[var(--border-strong)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] whitespace-nowrap shrink-0"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            وثيقة أخرى مخصصة...
-          </button>
-        </div>
-      </section>
-
-      {/* 6-Month Passport Travel Rule Banner */}
-      {stats.passportAlerts.length > 0 && (
-        <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-strong)] bg-[var(--status-warning-soft)] p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <Plane className="mt-0.5 h-5 w-5 shrink-0 text-[var(--status-warning)]" />
-            <div>
-              <p className="text-sm font-semibold text-[var(--text-primary)]">
-                تنبيه السفر الدولي: صلاحية جواز السفر أقل من 6 أشهر
-              </p>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                {stats.passportAlerts.map((p) => (
-                  <span key={p.id} className="ml-2">
-                    {p.title} ({p.holder}):{' '}
-                    <strong className="tabular-nums text-[var(--text-primary)]">
-                      {formatDaysRemainingLabel(p.daysRemaining)}
-                    </strong>
-                    .
-                  </span>
-                ))}{' '}
-                تشترط أغلب الدول بقاء 180 يوماً على الأقل في الجواز للسماح بالسفر.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('readiness')}
-            className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--accent-primary)] hover:underline whitespace-nowrap"
-          >
-            فتح فحص السفر والطوارئ
-            <ArrowUpLeft className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* 4 Clear Plain-Language Summary Cards */}
+      {/* 1. Immediate Top: 4 Clear Plain-Language Summary Cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
           <div className="flex items-center justify-between text-xs font-bold text-[var(--status-danger)]">
@@ -398,6 +292,40 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </div>
 
+      {/* 6-Month Passport Travel Rule Banner */}
+      {stats.passportAlerts.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-strong)] bg-[var(--status-warning-soft)] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <Plane className="mt-0.5 h-5 w-5 shrink-0 text-[var(--status-warning)]" />
+            <div>
+              <p className="text-sm font-semibold text-[var(--text-primary)]">
+                تنبيه السفر الدولي: صلاحية جواز السفر أقل من 6 أشهر
+              </p>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                {stats.passportAlerts.map((p) => (
+                  <span key={p.id} className="ml-2">
+                    {p.title} ({p.holder}):{' '}
+                    <strong className="tabular-nums text-[var(--text-primary)]">
+                      {formatDaysRemainingLabel(p.daysRemaining)}
+                    </strong>
+                    .
+                  </span>
+                ))}{' '}
+                تشترط أغلب الدول بقاء 180 يوماً على الأقل في الجواز للسماح بالسفر.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('readiness')}
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--accent-primary)] hover:underline whitespace-nowrap"
+          >
+            فتح فحص السفر والطوارئ
+            <ArrowUpLeft className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Main Split: Urgent Action Queue + 6-Month Mini Forecast */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Urgent Queue */}
@@ -454,7 +382,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-muted)]">
                         <span>المالك: {doc.holder}</span>
                         <span>·</span>
-                        <span>{CATEGORY_LABELS[doc.category]}</span>
+                        <span>{getCategoryDisplayLabel(doc)}</span>
+                        {doc.reminderTime && (
+                          <>
+                            <span>·</span>
+                            <span className="tabular-nums">الساعة {doc.reminderTime}</span>
+                          </>
+                        )}
                         <span>·</span>
                         <span className="tabular-nums">
                           ينتهي: {formatGregorianDate(doc.expiryDate)}
@@ -641,7 +575,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       )}
                     </td>
                     <td className="px-4 py-3 text-xs text-[var(--text-secondary)]">
-                      {doc.holder} · {CATEGORY_LABELS[doc.category]}
+                      {doc.holder} · {getCategoryDisplayLabel(doc)}
+                      {doc.reminderTime ? ` · الساعة ${doc.reminderTime}` : ''}
                     </td>
                     <td className="px-4 py-3 tabular-nums text-xs">
                       <div className="font-medium text-[var(--text-primary)]">
@@ -685,6 +620,88 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* Quick 1-Tap Document Templates Strip (Relocated to bottom section) */}
+      <section
+        id="quick-presets-section"
+        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
+      >
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">
+              إضافة سريعة بضغطة واحدة (قوالب جاهزة)
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              اختر نوع الوثيقة لتفتح لك استمارة جاهزة بكل بياناتها، ويتبقى عليك فقط تحديد تاريخ الانتهاء:
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {DOCUMENT_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => onAddWithPreset(preset)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--accent-primary-soft)] hover:text-[var(--accent-primary)] whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              {preset.title}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={onAddNew}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[var(--border-strong)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] whitespace-nowrap shrink-0"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            وثيقة أخرى مخصصة...
+          </button>
+        </div>
+      </section>
+
+      {/* Step-by-Step Beginner Guide (Relocated to bottom / toggled via header) */}
+      {showGuide && (
+        <section className="rounded-xl border border-[var(--border-strong)] bg-[var(--accent-primary-soft)] p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">
+              كيف يعمل تطبيق «وثائقي» في 3 خطوات بسيطة؟
+            </h2>
+            <button
+              type="button"
+              onClick={toggleGuide}
+              className="text-xs font-semibold text-[var(--accent-primary)] hover:underline whitespace-nowrap shrink-0"
+            >
+              فهمت، إخفاء التعليمات
+            </button>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="border-t border-[var(--border-subtle)] pt-3 md:border-t-0 md:pt-0">
+              <div className="text-xs font-bold text-[var(--accent-primary)]">
+                01. أضف وثيقتك من قالب جاهز
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                اضغط على أي قالب جاهز (مثل: جواز السفر، تأمين السيارة، عقد الإيجار) وحدد تاريخ انتهائها بالميلادي أو الهجري.
+              </p>
+            </div>
+            <div className="border-t border-[var(--border-subtle)] pt-3 md:border-t-0 md:pt-0">
+              <div className="text-xs font-bold text-[var(--accent-primary)]">
+                02. تابِع ما اقترب موعده
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                التطبيق يرتب وثائقك تلقائياً: فالأحمر يعني «منتهية أو عاجلة»، والبرتقالي «اقترب موعدها»، والأخضر «سارية ومطمئنة».
+              </p>
+            </div>
+            <div className="border-t border-[var(--border-subtle)] pt-3 md:border-t-0 md:pt-0">
+              <div className="text-xs font-bold text-[var(--accent-primary)]">
+                03. جدّد بضغطة واعرف مصاريفك
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                عند تجديد أي وثيقة اضغط زر «تسجيل التجديد» ليتم تمديد تاريخها تلقائياً، وافتح «حاسبة المصاريف» لتعرف كم تدخر شهرياً.
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 };
