@@ -135,7 +135,7 @@ Future<Uint8List> captureBoundaryToPdfBytes(GlobalKey boundaryKey) async {
 /// and allows 1-tap PDF export / print / share.
 Future<void> showWathaiqiFinancialPdfPreview({
   required BuildContext context,
-  required List<WathaiqiMonthForecast> forecast,
+  required List<MonthlyForecastBucket> forecast,
   required double annualBase,
   required double annualBuffered,
   required double monthlyContribution,
@@ -164,7 +164,7 @@ Future<void> showWathaiqiFinancialPdfPreview({
 }
 
 class _FinancialPdfPreviewSheet extends StatefulWidget {
-  final List<WathaiqiMonthForecast> forecast;
+  final List<MonthlyForecastBucket> forecast;
   final double annualBase;
   final double annualBuffered;
   final double monthlyContribution;

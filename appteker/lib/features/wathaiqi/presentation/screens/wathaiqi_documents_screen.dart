@@ -223,7 +223,7 @@ class _WathaiqiDocumentsScreenState
                                   const SizedBox(height: 3),
                                   Text(
                                     '${doc.holder} · ${doc.categoryDisplayLabel}'
-                                    '${doc.reminderTime != null ? ' · الساعة ${doc.reminderTime}' : ''}'
+                                    '${doc.reminderTime.isNotEmpty ? ' · الساعة ${doc.reminderTime}' : ''}'
                                     '${doc.checklist.isNotEmpty ? ' · المهام $doneTasks/${doc.checklist.length}' : ''}',
                                     style: const TextStyle(
                                       fontSize: 12,

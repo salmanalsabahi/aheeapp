@@ -535,3 +535,5 @@ class MonthlyForecastBucket {
   double get totalCost => items.fold(0.0, (sum, item) => sum + item.cost);
   int get count => items.length;
 }
+
+typedef WathaiqiMonthForecast = MonthlyForecastBucket;

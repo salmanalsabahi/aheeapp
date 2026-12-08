@@ -1143,7 +1143,7 @@ class _ClearActionDocumentCard extends StatelessWidget {
                         Text(
                           '${doc.holder} · ${doc.categoryDisplayLabel}'
                           '${doc.issuer != null && doc.issuer!.isNotEmpty ? ' · ${doc.issuer}' : ''}'
-                          '${doc.reminderTime != null ? ' · الساعة ${doc.reminderTime}' : ''}',
+                          '${doc.reminderTime.isNotEmpty ? ' · الساعة ${doc.reminderTime}' : ''}',
                           style: const TextStyle(
                             fontSize: 11.5,
                             color: AppColors.textSecondary,

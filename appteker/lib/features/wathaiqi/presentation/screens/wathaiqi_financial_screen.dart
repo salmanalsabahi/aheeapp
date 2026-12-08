@@ -24,7 +24,7 @@ class _WathaiqiFinancialScreenState
   int _selectedMonthIndex = 0;
 
   void _openPdfPreview({
-    required List<WathaiqiMonthForecast> forecast,
+    required List<MonthlyForecastBucket> forecast,
     required double annualBase,
     required double annualBuffered,
     required double monthlyContribution,

@@ -350,7 +350,7 @@ class _WathaiqiDocumentDetailsScreenState
                 ),
                 _MetaRow(
                   label: 'وقت التذكير بالساعة',
-                  value: 'الساعة ${doc.reminderTime ?? '09:00'}',
+                  value: 'الساعة ${doc.reminderTime}',
                 ),
               ],
             ),
