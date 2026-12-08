@@ -111,6 +111,8 @@ enum WathaiqiRecurrence {
     final clampedDay = base.day > maxDay ? maxDay : base.day;
     return DateTime(normalized.year, normalized.month, clampedDay);
   }
+
+  DateTime nextExpiryFrom(DateTime base) => addToDate(base);
 }
 
 enum WathaiqiStatus { expired, urgent, warning, safe }

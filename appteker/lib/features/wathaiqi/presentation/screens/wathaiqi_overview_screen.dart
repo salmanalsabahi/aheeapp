@@ -38,7 +38,7 @@ class _WathaiqiOverviewScreenState
     WathaiqiDocument doc,
     String currency,
   ) async {
-    final suggestedNext = doc.recurrence.nextExpiryFrom(doc.expiryDate);
+    final suggestedNext = doc.recurrence.addToDate(doc.expiryDate);
     DateTime pickedDate = suggestedNext;
     final costCtrl = TextEditingController(
       text: doc.estimatedCost > 0 ? '${doc.estimatedCost.round()}' : '0',
@@ -963,7 +963,7 @@ class _ClearActionDocumentCard extends StatelessWidget {
     };
     final safeUrl = WathaiqiDocument.sanitizeUrl(doc.renewalUrl);
     final hijriStr = settings.showHijriDates
-        ? ' · ${gregorianToHijri(doc.expiryDate).formattedArabic}'
+        ? ' · ${gregorianToHijri(doc.expiryDate).formatArabic()}'
         : '';
 
     return Card(

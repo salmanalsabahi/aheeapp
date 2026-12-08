@@ -41,6 +41,8 @@ class HijriDateParts {
       hijriMonthNames[(month - 1).clamp(0, hijriMonthNames.length - 1)];
 
   String formatArabic() => '$day $monthName $year هـ';
+
+  String get formattedArabic => formatArabic();
 }
 
 /// Converts a Gregorian DateTime to Hijri (Tabular Islamic / Kuwaiti algorithm)
