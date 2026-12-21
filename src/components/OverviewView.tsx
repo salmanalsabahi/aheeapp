@@ -11,12 +11,12 @@ import {
   Plus,
   RefreshCw,
 } from 'lucide-react';
-import { DOCUMENT_PRESETS, getCategoryDisplayLabel } from '../data/presets';
+import type { DocumentStatusFilter } from './DocumentsView';
+import { getCategoryDisplayLabel } from '../data/presets';
 import type {
   AppSettings,
   AppView,
   ComputedDocument,
-  DocumentPreset,
   DocumentStatus,
 } from '../types/document';
 import {
@@ -34,11 +34,11 @@ interface OverviewViewProps {
   documents: ComputedDocument[];
   settings: AppSettings;
   onAddNew: () => void;
-  onAddWithPreset: (preset: DocumentPreset) => void;
   onOpenDetail: (doc: ComputedDocument) => void;
   onQuickRenew: (doc: ComputedDocument) => void;
   onOpenCalendarSync: () => void;
   onNavigate: (view: AppView) => void;
+  onOpenDocumentsFilter: (filter: DocumentStatusFilter) => void;
   onToast: (message: string) => void;
 }
 
@@ -62,11 +62,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   documents,
   settings,
   onAddNew,
-  onAddWithPreset,
   onOpenDetail,
   onQuickRenew,
   onOpenCalendarSync,
   onNavigate,
+  onOpenDocumentsFilter,
   onToast,
 }) => {
   const [showGuide, setShowGuide] = useState<boolean>(() => {
@@ -166,13 +166,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <a
-            href="#quick-presets-section"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--accent-primary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--accent-primary-soft)] whitespace-nowrap shrink-0"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            قوالب سريعة
-          </a>
           <button
             type="button"
             onClick={toggleGuide}
@@ -208,9 +201,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </div>
 
-      {/* 1. Immediate Top: 4 Clear Plain-Language Summary Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+      {/* 1. Immediate Top: 4 Clear Plain-Language Summary Cards (2-up on mobile, 4-up on desktop) */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => onOpenDocumentsFilter('urgent_expired')}
+          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-right transition-colors hover:border-[var(--status-danger)]"
+        >
           <div className="flex items-center justify-between text-xs font-bold text-[var(--status-danger)]">
             <span>تحتاج تجديد الآن (عاجلة/منتهية)</span>
             <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -226,9 +223,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             وثائق انتهت أو باقي عليها أقل من {settings.urgentThresholdDays} يوماً
           </p>
-        </div>
+        </button>
 
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+        <button
+          type="button"
+          onClick={() => onOpenDocumentsFilter('warning')}
+          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-right transition-colors hover:border-[var(--status-warning)]"
+        >
           <div className="flex items-center justify-between text-xs font-bold text-[var(--status-warning)]">
             <span>اقترب موعدها (تنبيه مبكر)</span>
             <span className="tabular-nums text-xs text-[var(--text-secondary)]">
@@ -249,9 +250,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               {formatCurrency(stats.avoidablePenalties, settings.currency)}
             </strong>
           </p>
-        </div>
+        </button>
 
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+        <button
+          type="button"
+          onClick={() => onOpenDocumentsFilter('safe')}
+          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-right transition-colors hover:border-[var(--status-safe)]"
+        >
           <div className="flex items-center justify-between text-xs font-bold text-[var(--status-safe)]">
             <span>سارية ومطمئنة</span>
             <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -267,18 +272,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             صلاحيتها طويلة ولا تحتاج لأي إجراء حالياً
           </p>
-        </div>
+        </button>
 
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+        <button
+          type="button"
+          onClick={() => onNavigate('financial')}
+          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-right transition-colors hover:border-[var(--accent-primary)]"
+        >
           <div className="flex items-center justify-between text-xs font-bold text-[var(--accent-primary)]">
             <span>كم أدخر شهرياً للتجديدات؟</span>
-            <button
-              type="button"
-              onClick={() => onNavigate('financial')}
-              className="text-[11px] font-semibold text-[var(--accent-primary)] hover:underline whitespace-nowrap"
-            >
+            <span className="text-[11px] font-semibold text-[var(--accent-primary)] underline whitespace-nowrap">
               فتح الحاسبة
-            </button>
+            </span>
           </div>
           <div className="mt-2">
             <span className="tabular-nums text-2xl font-bold text-[var(--accent-primary)]">
@@ -289,7 +294,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
             لتغطية إجمالي {formatCurrency(stats.yearlyTotal, settings.currency)} طوال السنة
           </p>
-        </div>
+        </button>
       </div>
 
       {/* 6-Month Passport Travel Rule Banner */}
@@ -621,44 +626,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         )}
       </section>
 
-      {/* Quick 1-Tap Document Templates Strip (Relocated to bottom section) */}
-      <section
-        id="quick-presets-section"
-        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
-      >
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-sm font-bold text-[var(--text-primary)]">
-              إضافة سريعة بضغطة واحدة (قوالب جاهزة)
-            </h2>
-            <p className="text-xs text-[var(--text-muted)]">
-              اختر نوع الوثيقة لتفتح لك استمارة جاهزة بكل بياناتها، ويتبقى عليك فقط تحديد تاريخ الانتهاء:
-            </p>
-          </div>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {DOCUMENT_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => onAddWithPreset(preset)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--accent-primary-soft)] hover:text-[var(--accent-primary)] whitespace-nowrap shrink-0"
-            >
-              <Plus className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              {preset.title}
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={onAddNew}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[var(--border-strong)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] whitespace-nowrap shrink-0"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            وثيقة أخرى مخصصة...
-          </button>
-        </div>
-      </section>
-
       {/* Step-by-Step Beginner Guide (Relocated to bottom / toggled via header) */}
       {showGuide && (
         <section className="rounded-xl border border-[var(--border-strong)] bg-[var(--accent-primary-soft)] p-5">
@@ -677,10 +644,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-3">
             <div className="border-t border-[var(--border-subtle)] pt-3 md:border-t-0 md:pt-0">
               <div className="text-xs font-bold text-[var(--accent-primary)]">
-                01. أضف وثيقتك من قالب جاهز
+                01. أضف وثيقتك أو موعدك
               </div>
               <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                اضغط على أي قالب جاهز (مثل: جواز السفر، تأمين السيارة، عقد الإيجار) وحدد تاريخ انتهائها بالميلادي أو الهجري.
+                اضغط زر «إضافة وثيقة جديدة»، اختر الفئة المناسبة من القائمة المنسدلة (أو اكتب فئة مخصصة)، وحدد التاريخ بالميلادي أو الهجري.
               </p>
             </div>
             <div className="border-t border-[var(--border-subtle)] pt-3 md:border-t-0 md:pt-0">

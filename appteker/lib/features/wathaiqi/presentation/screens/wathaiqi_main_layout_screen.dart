@@ -25,6 +25,18 @@ final wathaiqiTabProvider = NotifierProvider<WathaiqiTabNotifier, int>(
   WathaiqiTabNotifier.new,
 );
 
+class WathaiqiDocumentsFilterNotifier extends Notifier<String> {
+  @override
+  String build() => 'all';
+
+  void setFilter(String filter) => state = filter;
+}
+
+final wathaiqiDocumentsFilterProvider =
+    NotifierProvider<WathaiqiDocumentsFilterNotifier, String>(
+  WathaiqiDocumentsFilterNotifier.new,
+);
+
 class WathaiqiMainLayoutScreen extends ConsumerWidget {
   const WathaiqiMainLayoutScreen({super.key});
 
@@ -128,7 +140,14 @@ class WathaiqiMainLayoutScreen extends ConsumerWidget {
         ),
         bottomNavigationBar: BottomNavigationBar(
           currentIndex: currentIndex,
-          onTap: (idx) => ref.read(wathaiqiTabProvider.notifier).setTab(idx),
+          onTap: (idx) {
+            if (idx == 1) {
+              ref
+                  .read(wathaiqiDocumentsFilterProvider.notifier)
+                  .setFilter('all');
+            }
+            ref.read(wathaiqiTabProvider.notifier).setTab(idx);
+          },
           type: BottomNavigationBarType.fixed,
           selectedItemColor: wathaiqiPrimaryColor,
           unselectedItemColor: AppColors.textSecondary,

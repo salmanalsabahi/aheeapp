@@ -36,7 +36,7 @@ const NAV_ITEMS: {
   {
     id: 'overview',
     label: 'الرئيسية والملخص',
-    subtitle: 'ما يحتاج تجديد الآن + إضافة سريعة',
+    subtitle: 'ما يحتاج تجديد الآن وحاسبة الادخار',
     shortLabel: 'الرئيسية',
     icon: LayoutDashboard,
   },

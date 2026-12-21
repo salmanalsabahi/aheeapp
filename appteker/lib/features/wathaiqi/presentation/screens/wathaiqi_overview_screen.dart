@@ -25,10 +25,10 @@ class _WathaiqiOverviewScreenState
     extends ConsumerState<WathaiqiOverviewScreen> {
   bool _showQuickGuide = true;
 
-  void _openAddWithPreset(BuildContext context, [WathaiqiPreset? preset]) {
+  void _openAddWithPreset(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => AddEditWathaiqiDocumentScreen(initialPreset: preset),
+        builder: (_) => const AddEditWathaiqiDocumentScreen(),
       ),
     );
   }
@@ -132,98 +132,6 @@ class _WathaiqiOverviewScreenState
     }
   }
 
-  void _showQuickPresetsBottomSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'إضافة سريعة بضغطة واحدة (قوالب جاهزة)',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                ),
-                const Text(
-                  'اختر نوع الوثيقة لتفتح لك استمارة جاهزة بكل بياناتها وتحدد فقط تاريخ الانتهاء:',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    ...wathaiqiPresets.map(
-                      (preset) => ActionChip(
-                        avatar: Icon(
-                          preset.category.icon,
-                          size: 16,
-                          color: wathaiqiPrimaryColor,
-                        ),
-                        label: Text(
-                          '+ ${preset.title}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        onPressed: () {
-                          Navigator.of(ctx).pop();
-                          _openAddWithPreset(context, preset);
-                        },
-                      ),
-                    ),
-                    ActionChip(
-                      avatar: const Icon(
-                        Icons.add_circle_outline,
-                        size: 16,
-                        color: AppColors.primary,
-                      ),
-                      label: const Text(
-                        'وثيقة أخرى مخصصة...',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      onPressed: () {
-                        Navigator.of(ctx).pop();
-                        _openAddWithPreset(context);
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).asData?.value;
@@ -254,14 +162,6 @@ class _WathaiqiOverviewScreenState
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'قوالب إضافة سريعة',
-            icon: const Icon(
-              Icons.auto_awesome_outlined,
-              color: wathaiqiPrimaryColor,
-            ),
-            onPressed: () => _showQuickPresetsBottomSheet(context),
-          ),
           IconButton(
             tooltip:
                 _showQuickGuide ? 'إخفاء التعليمات' : 'كيف أستخدم التطبيق؟',
@@ -377,78 +277,108 @@ class _WathaiqiOverviewScreenState
             child: ListView(
               padding: AppSpacing.edgeInsetsAll16,
               children: [
-                // 1. Immediate Top: 4 Rich Plain-Arabic Summary Cards
-                _DetailedSummaryCard(
-                  title: 'تحتاج تجديد الآن (عاجلة/منتهية)',
-                  primaryValue: '${urgentOrExpired.length}',
-                  unitLabel: 'وثيقة من أصل ${documents.length}',
-                  subtitle:
-                      'وثائق انتهت أو باقي عليها أقل من ${settings.urgentThresholdDays} يوماً',
-                  accentColor: urgentOrExpired.isNotEmpty
-                      ? AppColors.statusExpired
-                      : AppColors.statusActive,
-                  trailingWidget: Icon(
-                    Icons.warning_amber_rounded,
-                    size: 18,
-                    color: urgentOrExpired.isNotEmpty
-                        ? AppColors.statusExpired
-                        : AppColors.statusActive,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                _DetailedSummaryCard(
-                  title: 'اقترب موعدها (تنبيه مبكر)',
-                  primaryValue: '${warningDocs.length}',
-                  unitLabel: 'وثيقة قريبة',
-                  subtitle:
-                      'غرامات تأخير يمكنك تفاديها: ${formatWathaiqiCurrency(avoidablePenalties, settings.currency)}',
-                  accentColor: AppColors.statusEndingSoon,
-                  trailingWidget: const Text(
-                    'للتجهيز المبكر',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                _DetailedSummaryCard(
-                  title: 'سارية ومطمئنة',
-                  primaryValue: '${safeDocs.length}',
-                  unitLabel: 'وثيقة سارية',
-                  subtitle: 'صلاحيتها طويلة ولا تحتاج لأي إجراء حالياً',
-                  accentColor: AppColors.statusActive,
-                  trailingWidget: const Icon(
-                    Icons.check_circle_outline_rounded,
-                    size: 18,
-                    color: AppColors.statusActive,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () =>
-                      ref.read(wathaiqiTabProvider.notifier).setTab(4),
-                  child: _DetailedSummaryCard(
-                    title: 'كم أدخر شهرياً للتجديدات؟',
-                    primaryValue: formatWathaiqiCurrency(
-                      monthlyReserve,
-                      settings.currency,
-                    ),
-                    unitLabel: '/ شهرياً',
-                    subtitle:
-                        'لتغطية إجمالي ${formatWathaiqiCurrency(annualTotal, settings.currency)} طوال السنة',
-                    accentColor: wathaiqiPrimaryColor,
-                    trailingWidget: const Text(
-                      'فتح الحاسبة',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.bold,
-                        color: wathaiqiPrimaryColor,
-                        decoration: TextDecoration.underline,
+                // 1. Immediate Top: 2x2 Summary Cards Grid
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: _DetailedSummaryCard(
+                          title: 'تحتاج تجديد الآن',
+                          primaryValue: '${urgentOrExpired.length}',
+                          unitLabel: 'من أصل ${documents.length}',
+                          subtitle:
+                              'عاجلة أو منتهية (أقل من ${settings.urgentThresholdDays} يوماً)',
+                          accentColor: urgentOrExpired.isNotEmpty
+                              ? AppColors.statusExpired
+                              : AppColors.statusActive,
+                          trailingWidget: Icon(
+                            Icons.warning_amber_rounded,
+                            size: 17,
+                            color: urgentOrExpired.isNotEmpty
+                                ? AppColors.statusExpired
+                                : AppColors.statusActive,
+                          ),
+                          onTap: () {
+                            ref
+                                .read(wathaiqiDocumentsFilterProvider.notifier)
+                                .setFilter('urgent_expired');
+                            ref.read(wathaiqiTabProvider.notifier).setTab(1);
+                          },
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _DetailedSummaryCard(
+                          title: 'اقترب موعدها',
+                          primaryValue: '${warningDocs.length}',
+                          unitLabel: 'وثيقة قريبة',
+                          subtitle:
+                              'غرامات تفاديها: ${formatWathaiqiCurrency(avoidablePenalties, settings.currency)}',
+                          accentColor: AppColors.statusEndingSoon,
+                          trailingWidget: const Icon(
+                            Icons.schedule_rounded,
+                            size: 17,
+                            color: AppColors.statusEndingSoon,
+                          ),
+                          onTap: () {
+                            ref
+                                .read(wathaiqiDocumentsFilterProvider.notifier)
+                                .setFilter('warning');
+                            ref.read(wathaiqiTabProvider.notifier).setTab(1);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: _DetailedSummaryCard(
+                          title: 'سارية ومطمئنة',
+                          primaryValue: '${safeDocs.length}',
+                          unitLabel: 'وثيقة سارية',
+                          subtitle: 'صلاحيتها طويلة ولا تحتاج إجراء',
+                          accentColor: AppColors.statusActive,
+                          trailingWidget: const Icon(
+                            Icons.check_circle_outline_rounded,
+                            size: 17,
+                            color: AppColors.statusActive,
+                          ),
+                          onTap: () {
+                            ref
+                                .read(wathaiqiDocumentsFilterProvider.notifier)
+                                .setFilter('safe');
+                            ref.read(wathaiqiTabProvider.notifier).setTab(1);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _DetailedSummaryCard(
+                          title: 'كم أدخر شهرياً؟',
+                          primaryValue: formatWathaiqiCurrency(
+                            monthlyReserve,
+                            settings.currency,
+                          ),
+                          unitLabel: '/ شهرياً',
+                          subtitle:
+                              'لتغطية ${formatWathaiqiCurrency(annualTotal, settings.currency)} سنوياً',
+                          accentColor: wathaiqiPrimaryColor,
+                          trailingWidget: const Icon(
+                            Icons.calculate_outlined,
+                            size: 17,
+                            color: wathaiqiPrimaryColor,
+                          ),
+                          onTap: () =>
+                              ref.read(wathaiqiTabProvider.notifier).setTab(4),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.s16),
@@ -537,8 +467,12 @@ class _WathaiqiOverviewScreenState
                       ),
                     ),
                     TextButton(
-                      onPressed: () =>
-                          ref.read(wathaiqiTabProvider.notifier).setTab(1),
+                      onPressed: () {
+                        ref
+                            .read(wathaiqiDocumentsFilterProvider.notifier)
+                            .setFilter('all');
+                        ref.read(wathaiqiTabProvider.notifier).setTab(1);
+                      },
                       child: const Text(
                         'كل الوثائق',
                         style: TextStyle(
@@ -628,81 +562,7 @@ class _WathaiqiOverviewScreenState
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.s16),
-
-                // 5. Quick 1-Tap Document Templates Strip (Relocated to bottom)
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: theme.cardColor,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: Colors.grey.withValues(alpha: 0.22),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'إضافة سريعة بضغطة واحدة (قوالب جاهزة):',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13.5,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      const Text(
-                        'اضغط على نوع الوثيقة لتفتح لك جاهزة بكل بياناتها وتحدد فقط تاريخ الانتهاء:',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          ...wathaiqiPresets.map(
-                            (preset) => ActionChip(
-                              avatar: Icon(
-                                preset.category.icon,
-                                size: 16,
-                                color: wathaiqiPrimaryColor,
-                              ),
-                              label: Text(
-                                '+ ${preset.title}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              onPressed: () =>
-                                  _openAddWithPreset(context, preset),
-                            ),
-                          ),
-                          ActionChip(
-                            avatar: const Icon(
-                              Icons.add_circle_outline,
-                              size: 16,
-                              color: AppColors.primary,
-                            ),
-                            label: const Text(
-                              'وثيقة أخرى مخصصة...',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            onPressed: () => _openAddWithPreset(context),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-
-                // 6. Beginner 3-Step Guide Card (Relocated to bottom)
+                // 5. Beginner 3-Step Guide Card (Relocated to bottom)
                 if (_showQuickGuide) ...[
                   const SizedBox(height: AppSpacing.s16),
                   Container(
@@ -759,9 +619,9 @@ class _WathaiqiOverviewScreenState
                         const SizedBox(height: 10),
                         const _GuideStepRow(
                           number: '1',
-                          title: 'أضف وثيقتك بضغطة واحدة:',
+                          title: 'أضف وثيقتك أو موعدك:',
                           description:
-                              'اختر من القوالب الجاهزة (هوية، جواز، تأمين، إيجار) وحدد تاريخ انتهائها بالميلادي أو الهجري.',
+                              'اضغط زر «إضافة وثيقة»، اختر الفئة من القائمة المنسدلة، وحدد التاريخ بالميلادي أو الهجري.',
                         ),
                         const SizedBox(height: 6),
                         const _GuideStepRow(
@@ -1000,6 +860,7 @@ class _DetailedSummaryCard extends StatelessWidget {
   final String subtitle;
   final Color accentColor;
   final Widget trailingWidget;
+  final VoidCallback onTap;
 
   const _DetailedSummaryCard({
     required this.title,
@@ -1008,76 +869,94 @@ class _DetailedSummaryCard extends StatelessWidget {
     required this.subtitle,
     required this.accentColor,
     required this.trailingWidget,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
+    return Material(
+      color: Theme.of(context).cardColor,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: accentColor.withValues(alpha: 0.28),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: accentColor,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              trailingWidget,
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                primaryValue,
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: accentColor == wathaiqiPrimaryColor
-                      ? wathaiqiPrimaryColor
-                      : Theme.of(context).textTheme.bodyLarge?.color,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  unitLabel,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            style: const TextStyle(
-              fontSize: 11.5,
-              color: AppColors.textSecondary,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: accentColor.withValues(alpha: 0.28),
             ),
           ),
-        ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: accentColor,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  trailingWidget,
+                ],
+              ),
+              const SizedBox(height: 6),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      primaryValue,
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.bold,
+                        color: accentColor == wathaiqiPrimaryColor
+                            ? wathaiqiPrimaryColor
+                            : Theme.of(context).textTheme.bodyLarge?.color,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      unitLabel,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  color: AppColors.textSecondary,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -51,7 +51,7 @@ class _WathaiqiFinancialScreenState
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('صندوق التجديدات'),
+        title: const Text('حاسبة المصاريف والادخار'),
         actions: [
           if (docsAsync.hasValue)
             Padding(
@@ -94,7 +94,7 @@ class _WathaiqiFinancialScreenState
                   color: wathaiqiPrimaryColor,
                 ),
                 label: const Text(
-                  'طباعة / PDF',
+                  'PDF',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: wathaiqiPrimaryColor,
@@ -126,6 +126,10 @@ class _WathaiqiFinancialScreenState
           }
           final seedCushion = lowestBalance < 0 ? lowestBalance.abs() : 0.0;
 
+          final peakMonth = forecast.reduce(
+            (max, curr) => curr.totalCost > max.totalCost ? curr : max,
+          );
+
           final maxBar = forecast.fold<double>(
             monthlyContribution > 1 ? monthlyContribution : 1,
             (m, b) => b.totalCost > m ? b.totalCost : m,
@@ -147,73 +151,245 @@ class _WathaiqiFinancialScreenState
           return ListView(
             padding: AppSpacing.edgeInsetsAll16,
             children: [
-              // Safety Buffer Toggle + Quick PDF Action
-              Row(
-                children: [
-                  const Text(
-                    'هامش الأمان:',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              // 1. Plain-Arabic Guide Banner explaining what this page is & how it works
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: wathaiqiPrimaryColor.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: wathaiqiPrimaryColor.withValues(alpha: 0.25),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: SegmentedButton<double>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: 0.0, label: Text('0%')),
-                        ButtonSegment(value: 0.10, label: Text('10%')),
-                        ButtonSegment(value: 0.15, label: Text('15%')),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(
+                          Icons.savings_outlined,
+                          color: wathaiqiPrimaryColor,
+                          size: 20,
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'ما فائدة هذه الصفحة؟',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13.5,
+                              color: wathaiqiPrimaryColor,
+                            ),
+                          ),
+                        ),
                       ],
-                      selected: {_bufferRate},
-                      onSelectionChanged: (set) =>
-                          setState(() => _bufferRate = set.first),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 6),
+                    const Text(
+                      'تجمع هذه الحاسبة تلقائياً التكاليف التي سجلتها في وثائقك وفواتيرك خلال 12 شهراً القادمة، وتقسمها لك إلى مبلغ شهري ثابت توفره براحة حتى لا تتفاجأ بمصاريف كبيرة دفعة واحدة.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                        height: 1.45,
+                      ),
+                    ),
+                    if (annualBase == 0) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).cardColor,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: Colors.grey.withValues(alpha: 0.25),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.info_outline,
+                              size: 18,
+                              color: AppColors.statusEndingSoon,
+                            ),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                'لم تُضف تكاليف بعد. لإظهار الحسابات، افتح أي وثيقة وأدخل «التكلفة التقديرية».',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                ref
+                                    .read(wathaiqiDocumentsFilterProvider
+                                        .notifier)
+                                    .setFilter('all');
+                                ref
+                                    .read(wathaiqiTabProvider.notifier)
+                                    .setTab(1);
+                              },
+                              child: const Text(
+                                'وثائقي',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: wathaiqiPrimaryColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
               const SizedBox(height: AppSpacing.s16),
 
-              // Summary Cards
-              Row(
-                children: [
-                  Expanded(
-                    child: _FinanceMetricCard(
-                      label: 'الادخار الشهري',
-                      value: formatWathaiqiCurrency(
-                        monthlyContribution,
-                        settings.currency,
+              // 2. Clear 2x2 Summary Cards
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _FinanceMetricCard(
+                        label: 'كم أُوفّر كل شهر؟',
+                        value: formatWathaiqiCurrency(
+                          monthlyContribution,
+                          settings.currency,
+                        ),
+                        subtitle:
+                            'مبلغ شهري ثابت يغطي كل مصاريف السنة',
+                        color: wathaiqiPrimaryColor,
                       ),
-                      color: wathaiqiPrimaryColor,
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.s12),
-                  Expanded(
-                    child: _FinanceMetricCard(
-                      label: 'رصيد بداية مقترح',
-                      value: formatWathaiqiCurrency(
-                        seedCushion,
-                        settings.currency,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _FinanceMetricCard(
+                        label: 'إجمالي مصاريف السنة',
+                        value: formatWathaiqiCurrency(
+                          annualBuffered,
+                          settings.currency,
+                        ),
+                        subtitle: _bufferRate > 0
+                            ? 'الأساس ${formatWathaiqiCurrency(annualBase, settings.currency)} + ${(_bufferRate * 100).round()}% احتياط'
+                            : 'مجموع تكاليف 12 شهراً بالضبط',
+                        color: AppColors.textPrimary,
                       ),
-                      color: AppColors.primary,
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: AppSpacing.s12),
-              _FinanceMetricCard(
-                label: 'إجمالي التزامات 12 شهراً (مع هامش الأمان)',
-                value:
-                    '${formatWathaiqiCurrency(annualBase, settings.currency)}  ←  ${formatWathaiqiCurrency(annualBuffered, settings.currency)}',
-                color: AppColors.textPrimary,
+              const SizedBox(height: 10),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _FinanceMetricCard(
+                        label: 'مبلغ بداية احتياطي اليوم',
+                        value: formatWathaiqiCurrency(
+                          seedCushion,
+                          settings.currency,
+                        ),
+                        subtitle: seedCushion == 0
+                            ? 'لا تحتاج رصيد بداية — التوفير الشهري يكفي'
+                            : 'مبلغ جاهز اليوم للفواتير القريبة جداً',
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _FinanceMetricCard(
+                        label: 'أثقل شهر في المصاريف',
+                        value: formatWathaiqiCurrency(
+                          peakMonth.totalCost,
+                          settings.currency,
+                        ),
+                        subtitle: peakMonth.totalCost > 0
+                            ? 'في شهر ${peakMonth.fullLabel}'
+                            : 'لا توجد التزامات مسجلة حالياً',
+                        color: peakMonth.totalCost > monthlyContribution
+                            ? AppColors.statusEndingSoon
+                            : AppColors.statusActive,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s16),
+
+              // 3. Simple Safety Buffer Selector
+              Card(
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: Colors.grey.withValues(alpha: 0.2)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'احتياطي لزيادة الأسعار أو الطوارئ:',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'يمكنك إضافة نسبة احتياط بسيطة تحسباً لتغير الرسوم عند التجديد:',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<double>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(
+                              value: 0.0,
+                              label: Text('0% بدون', overflow: TextOverflow.ellipsis),
+                            ),
+                            ButtonSegment(
+                              value: 0.10,
+                              label: Text('10% احتياط', overflow: TextOverflow.ellipsis),
+                            ),
+                            ButtonSegment(
+                              value: 0.15,
+                              label: Text('15% أمان', overflow: TextOverflow.ellipsis),
+                            ),
+                          ],
+                          selected: {_bufferRate},
+                          onSelectionChanged: (set) =>
+                              setState(() => _bufferRate = set.first),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
 
-              const SizedBox(height: AppSpacing.s24),
+              const SizedBox(height: AppSpacing.s20),
               Text(
-                'التدفق الشهري (انقر على أي شهر للتفاصيل)',
+                'مصاريفك خلال الـ 12 شهراً القادمة',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(height: AppSpacing.s12),
+              const SizedBox(height: 2),
+              const Text(
+                'اضغط على أي شهر لمعرفة ما ستدفعه فيه — البرتقالي يعني شهراً مصاريفه أعلى من المتوسط:',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 10),
               Card(
                 elevation: 0,
                 shape: RoundedRectangleBorder(
@@ -239,7 +415,7 @@ class _WathaiqiFinancialScreenState
                         return GestureDetector(
                           onTap: () => setState(() => _selectedMonthIndex = index),
                           child: Container(
-                            width: 52,
+                            width: 54,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 4,
                               vertical: 6,
@@ -249,6 +425,12 @@ class _WathaiqiFinancialScreenState
                                   ? wathaiqiPrimaryColor.withValues(alpha: 0.12)
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(10),
+                              border: selected
+                                  ? Border.all(
+                                      color: wathaiqiPrimaryColor
+                                          .withValues(alpha: 0.45),
+                                    )
+                                  : null,
                             ),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.end,
@@ -315,8 +497,14 @@ class _WathaiqiFinancialScreenState
                   children: [
                     ListTile(
                       title: Text(
-                        'التزامات ${selectedBucket.fullLabel}',
+                        'ما ستدفعه في ${selectedBucket.fullLabel}',
                         style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: Text(
+                        selectedBucket.items.isEmpty
+                            ? 'لا توجد فواتير أو تجديدات مسجلة في هذا الشهر'
+                            : '${selectedBucket.items.length} التزام — اضغط على أي بند لعرضه أو تعديل تكلفته',
+                        style: const TextStyle(fontSize: 11),
                       ),
                       trailing: Text(
                         formatWathaiqiCurrency(
@@ -334,7 +522,7 @@ class _WathaiqiFinancialScreenState
                       const Padding(
                         padding: EdgeInsets.all(16),
                         child: Text(
-                          'لا توجد مدفوعات مجدولة في هذا الشهر.',
+                          'شهر خفيف! ما توفره في هذا الشهر يظل رصيداً جاهزاً للأشهر القادمة.',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppColors.textSecondary,
@@ -356,9 +544,25 @@ class _WathaiqiFinancialScreenState
                           subtitle: Text(
                             '${item.holder} · ${WathaiqiDocument.formatIsoDate(item.dueDate)}',
                           ),
-                          trailing: Text(
-                            formatWathaiqiCurrency(item.cost, settings.currency),
-                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                formatWathaiqiCurrency(
+                                  item.cost,
+                                  settings.currency,
+                                ),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(
+                                Icons.chevron_left,
+                                size: 16,
+                                color: AppColors.textSecondary,
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -367,9 +571,9 @@ class _WathaiqiFinancialScreenState
               ),
 
               if (sortedCats.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.s24),
+                const SizedBox(height: AppSpacing.s20),
                 Text(
-                  'توزيع التكاليف حسب الفئة',
+                  'أين تذهب مصاريفك؟ (حسب الفئة)',
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
@@ -416,55 +620,24 @@ class _WathaiqiFinancialScreenState
                 }),
               ],
 
-              const SizedBox(height: AppSpacing.s24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      'جدول خطة صندوق التجديدات (12 شهراً)',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => _openPdfPreview(
-                      forecast: forecast,
-                      annualBase: annualBase,
-                      annualBuffered: annualBuffered,
-                      monthlyContribution: monthlyContribution,
-                      seedCushion: seedCushion,
-                      currency: settings.currency,
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: wathaiqiPrimaryColor,
-                      side: const BorderSide(color: wathaiqiPrimaryColor),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    icon: const Icon(Icons.print_outlined, size: 16),
-                    label: const Text(
-                      'طباعة / PDF',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.s16),
+              // Collapsible 12-Month Detailed Ledger (keeps UI clean until expanded)
               Card(
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: BorderSide(color: Colors.grey.withValues(alpha: 0.2)),
                 ),
-                child: Column(
+                clipBehavior: Clip.antiAlias,
+                child: ExpansionTile(
+                  title: const Text(
+                    'جدول خطة الادخار الشهري (12 شهراً)',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                  ),
+                  subtitle: const Text(
+                    'اضغط هنا لعرض الرصيد المتراكم شهراً بشهر',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
                   children: () {
                     double cumulative = seedCushion;
                     return forecast.map((b) {
@@ -480,7 +653,7 @@ class _WathaiqiFinancialScreenState
                           ),
                         ),
                         subtitle: Text(
-                          'ادخار: +${formatWathaiqiCurrency(monthlyContribution, settings.currency)}  ·  استحقاق: -${formatWathaiqiCurrency(b.totalCost, settings.currency)}',
+                          'ادخار: +${formatWathaiqiCurrency(monthlyContribution, settings.currency)}  ·  دفع: -${formatWathaiqiCurrency(b.totalCost, settings.currency)}',
                           style: const TextStyle(fontSize: 11),
                         ),
                         trailing: Column(
@@ -489,7 +662,7 @@ class _WathaiqiFinancialScreenState
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             const Text(
-                              'رصيد الصندوق',
+                              'المتبقي بالصندوق',
                               style: TextStyle(
                                 fontSize: 10,
                                 color: AppColors.textSecondary,
@@ -532,7 +705,7 @@ class _WathaiqiFinancialScreenState
                 ),
                 icon: const Icon(Icons.picture_as_pdf),
                 label: const Text(
-                  'طباعة أو تصدير خطة الصندوق (PDF)',
+                  'طباعة أو حفظ خطة المصاريف (PDF)',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
               ),
@@ -547,18 +720,20 @@ class _WathaiqiFinancialScreenState
 class _FinanceMetricCard extends StatelessWidget {
   final String label;
   final String value;
+  final String subtitle;
   final Color color;
 
   const _FinanceMetricCard({
     required this.label,
     required this.value,
+    required this.subtitle,
     required this.color,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(14),
@@ -566,21 +741,40 @@ class _FinanceMetricCard extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
             label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 12,
+              fontSize: 11.5,
+              fontWeight: FontWeight.bold,
               color: AppColors.textSecondary,
             ),
           ),
           const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
           Text(
-            value,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: color,
+            subtitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 10.5,
+              color: AppColors.textSecondary,
+              height: 1.3,
             ),
           ),
         ],

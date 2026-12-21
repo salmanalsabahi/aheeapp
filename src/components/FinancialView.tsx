@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Printer, Wallet } from 'lucide-react';
+import { ChevronDown, ChevronUp, Info, Printer, Wallet } from 'lucide-react';
 import { CATEGORY_LABELS } from '../data/presets';
 import type {
   AppSettings,
@@ -16,21 +16,24 @@ interface FinancialViewProps {
   documents: ComputedDocument[];
   settings: AppSettings;
   onOpenDetail: (doc: ComputedDocument) => void;
+  onOpenDocuments?: () => void;
 }
 
 const BUFFER_OPTIONS = [
-  { value: 0, label: '0% (دقيق)' },
-  { value: 0.1, label: '10% احتياطي' },
-  { value: 0.15, label: '15% أمان عالٍ' },
+  { value: 0, label: '0% بدون زيادة' },
+  { value: 0.1, label: '10% احتياط' },
+  { value: 0.15, label: '15% أمان' },
 ];
 
 export const FinancialView: React.FC<FinancialViewProps> = ({
   documents,
   settings,
   onOpenDetail,
+  onOpenDocuments,
 }) => {
   const [bufferRate, setBufferRate] = useState<number>(0.1);
   const [selectedMonthKey, setSelectedMonthKey] = useState<string | null>(null);
+  const [showScheduleTable, setShowScheduleTable] = useState(false);
 
   const forecast = useMemo(
     () => build12MonthForecast(documents, 12),
@@ -120,10 +123,10 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
       <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-            صندوق التجديدات
+            حاسبة المصاريف والادخار
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            تخطيط الادخار الشهري الثابت لتغطية كل التجديدات والالتزامات القادمة دون ضغط مالي مفاجئ.
+            اعرف كم تحتاج توفر كل شهر لتغطية كل تجديداتك وفواتيرك القادمة بدون مفاجآت.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -154,54 +157,89 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
         </div>
       </div>
 
+      {/* Simple How-it-works Explanation Banner */}
+      <div className="no-print rounded-xl border border-[var(--border-strong)] bg-[var(--accent-primary-soft)] p-4">
+        <div className="flex items-start gap-2.5">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+          <div className="flex-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+            <strong className="text-[var(--text-primary)]">
+              كيف تعمل هذه الحاسبة؟{' '}
+            </strong>
+            تجمع تلقائياً «التكلفة التقديرية» لكل وثيقة أو فاتورة مسجلة عندك خلال الـ 12 شهراً القادمة، وتقسمها إلى قسط شهري ثابت.
+            {plan.baseAnnualTotal === 0 && (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2">
+                <span className="font-semibold text-[var(--status-warning)]">
+                  لم تدخل أي تكاليف حتى الآن — افتح أي وثيقة وحدد تكلفتها ليظهر الحساب هنا.
+                </span>
+                {onOpenDocuments && (
+                  <button
+                    type="button"
+                    onClick={onOpenDocuments}
+                    className="font-bold text-[var(--accent-primary)] hover:underline"
+                  >
+                    فتح قائمة الوثائق
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* 4 Financial KPIs */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-            <span>الادخار الشهري المقترح</span>
-            <Wallet className="h-4 w-4 text-[var(--accent-primary)]" />
+          <div className="flex items-center justify-between text-xs font-bold text-[var(--accent-primary)]">
+            <span>كم أُوفّر كل شهر؟</span>
+            <Wallet className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
           </div>
           <div className="mt-2 tabular-nums text-2xl font-bold text-[var(--accent-primary)]">
             {formatCurrency(plan.monthlyContribution, settings.currency)}
           </div>
           <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-            يشمل هامش أمان {Math.round(bufferRate * 100)}%
+            مبلغ شهري ثابت يغطي كل التزامات السنة
           </p>
         </div>
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div className="text-xs text-[var(--text-muted)]">
-            رصيد البداية المطلوب (لتفادي العجز)
+          <div className="text-xs font-bold text-[var(--text-secondary)]">
+            مبلغ بداية احتياطي اليوم
           </div>
           <div className="mt-2 tabular-nums text-2xl font-bold text-[var(--text-primary)]">
             {formatCurrency(plan.startingSeedCushion, settings.currency)}
           </div>
           <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-            لتغطية الاستحقاقات القريبة قبل تراكم الصندوق
+            {plan.startingSeedCushion === 0
+              ? 'لا تحتاج رصيد بداية — التوفير الشهري يكفي'
+              : 'مبلغ جاهز اليوم لتغطية الفواتير القريبة جداً'}
           </p>
         </div>
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div className="text-xs text-[var(--text-muted)]">
-            إجمالي التزامات 12 شهرًا
+          <div className="text-xs font-bold text-[var(--text-secondary)]">
+            إجمالي مصاريف السنة
           </div>
           <div className="mt-2 tabular-nums text-2xl font-bold text-[var(--text-primary)]">
-            {formatCurrency(plan.baseAnnualTotal, settings.currency)}
+            {formatCurrency(plan.bufferedAnnualTotal, settings.currency)}
           </div>
           <p className="mt-0.5 tabular-nums text-xs text-[var(--text-muted)]">
-            مع الاحتياطي: {formatCurrency(plan.bufferedAnnualTotal, settings.currency)}
+            {bufferRate > 0
+              ? `الأساس ${formatCurrency(plan.baseAnnualTotal, settings.currency)} + ${Math.round(bufferRate * 100)}% احتياط`
+              : 'مجموع التكاليف بالضبط'}
           </p>
         </div>
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div className="text-xs text-[var(--text-muted)]">أعلى شهر استحقاقًا</div>
+          <div className="text-xs font-bold text-[var(--text-secondary)]">أثقل شهر في المصاريف</div>
           <div className="mt-2 tabular-nums text-2xl font-bold text-[var(--text-primary)]">
             {plan.peakMonth
               ? formatCurrency(plan.peakMonth.totalCost, settings.currency)
               : '0'}
           </div>
           <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-            {plan.peakMonth?.label || '—'}
+            {plan.peakMonth && plan.peakMonth.totalCost > 0
+              ? `في شهر ${plan.peakMonth.label}`
+              : 'لا توجد التزامات مسجلة'}
           </p>
         </div>
       </div>
@@ -211,16 +249,16 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold text-[var(--text-primary)]">
-              التدفق النقدي المتوقع (12 شهرًا)
+              توزيع مصاريفك على الـ 12 شهراً القادمة
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
-              انقر على أي شهر لعرض تفاصيل التزاماته. الخط المتقطع يمثل قسط الادخار الشهري الثابت.
+              اضغط على أي شهر لعرض ما ستدفعه فيه. البرتقالي يعني شهراً مصاريفه أعلى من الادخار الشهري.
             </p>
           </div>
           <div className="flex items-center gap-4 text-[11px] text-[var(--text-muted)]">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-sm bg-[var(--accent-primary)]" />
-              الاستحقاق الشهري
+              مصروف عادي
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-4 border-t-2 border-dashed border-[var(--status-warning)]" />
@@ -382,26 +420,41 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
         </section>
       </div>
 
-      {/* Printable 12-Month Schedule Table */}
+      {/* Collapsible 12-Month Schedule Table */}
       <section className="print-surface overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-        <div className="border-b border-[var(--border-subtle)] px-5 py-3.5">
-          <h2 className="text-sm font-bold text-[var(--text-primary)]">
-            جدول خطة صندوق التجديدات (12 شهرًا)
-          </h2>
-          <p className="text-xs text-[var(--text-muted)]">
-            رصيد البداية: {formatCurrency(plan.startingSeedCushion, settings.currency)} · القسط الشهري:{' '}
-            {formatCurrency(plan.monthlyContribution, settings.currency)}
-          </p>
-        </div>
-        <div className="overflow-x-auto">
+        <button
+          type="button"
+          onClick={() => setShowScheduleTable((v) => !v)}
+          className="no-print flex w-full items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5 text-right hover:bg-[var(--bg-subtle)]"
+        >
+          <div>
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">
+              جدول خطة الادخار الشهري (12 شهراً)
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              اضغط لعرض التفاصيل شهراً بشهر (الادخار، الاستحقاق، والرصيد المتبقي)
+            </p>
+          </div>
+          {showScheduleTable ? (
+            <ChevronUp className="h-4 w-4 text-[var(--text-secondary)]" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-[var(--text-secondary)]" />
+          )}
+        </button>
+        <div className={showScheduleTable ? 'overflow-x-auto' : 'hidden print:block overflow-x-auto'}>
+          <div className="hidden print:block border-b border-[var(--border-subtle)] px-5 py-3">
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">
+              جدول خطة الادخار الشهري (12 شهراً)
+            </h2>
+          </div>
           <table className="w-full text-right text-xs">
             <thead>
               <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)]">
                 <th className="px-5 py-2.5 font-semibold">الشهر</th>
                 <th className="px-4 py-2.5 font-semibold">عدد الالتزامات</th>
                 <th className="px-4 py-2.5 font-semibold">الادخار الشهري</th>
-                <th className="px-4 py-2.5 font-semibold">الاستحقاق المتوقع</th>
-                <th className="px-5 py-2.5 font-semibold">الرصيد المتبقي بالصندوق</th>
+                <th className="px-4 py-2.5 font-semibold">المدفوعات</th>
+                <th className="px-5 py-2.5 font-semibold">الرصيد المتبقي</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">

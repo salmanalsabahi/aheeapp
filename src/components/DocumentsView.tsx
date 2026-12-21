@@ -23,16 +23,22 @@ import {
 } from '../utils/dates';
 import { sanitizeExternalUrl } from '../utils/security';
 
+export type DocumentStatusFilter =
+  | 'all'
+  | 'action'
+  | 'urgent_expired'
+  | DocumentStatus;
+
 interface DocumentsViewProps {
   documents: ComputedDocument[];
   holders: string[];
   settings: AppSettings;
+  statusFilter?: DocumentStatusFilter;
+  onStatusFilterChange?: (filter: DocumentStatusFilter) => void;
   onAddNew: () => void;
   onOpenDetail: (doc: ComputedDocument) => void;
   onQuickRenew: (doc: ComputedDocument) => void;
 }
-
-type StatusFilter = 'all' | 'action' | DocumentStatus;
 
 const STATUS_DOT: Record<DocumentStatus, string> = {
   expired: 'bg-[var(--status-danger)]',
@@ -52,12 +58,20 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   documents,
   holders,
   settings,
+  statusFilter: controlledFilter,
+  onStatusFilterChange,
   onAddNew,
   onOpenDetail,
   onQuickRenew,
 }) => {
   const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [internalFilter, setInternalFilter] =
+    useState<DocumentStatusFilter>('all');
+  const statusFilter = controlledFilter ?? internalFilter;
+  const setStatusFilter = (next: DocumentStatusFilter) => {
+    setInternalFilter(next);
+    onStatusFilterChange?.(next);
+  };
   const [categoryFilter, setCategoryFilter] = useState<DocumentCategory | 'all'>('all');
   const [holderFilter, setHolderFilter] = useState<string>('all');
 
@@ -65,6 +79,9 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     return {
       all: documents.length,
       action: documents.filter((d) => d.status !== 'safe').length,
+      urgent_expired: documents.filter(
+        (d) => d.status === 'expired' || d.status === 'urgent'
+      ).length,
       expired: documents.filter((d) => d.status === 'expired').length,
       urgent: documents.filter((d) => d.status === 'urgent').length,
       warning: documents.filter((d) => d.status === 'warning').length,
@@ -77,8 +94,16 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     return documents.filter((doc) => {
       if (statusFilter === 'action' && doc.status === 'safe') return false;
       if (
+        statusFilter === 'urgent_expired' &&
+        doc.status !== 'expired' &&
+        doc.status !== 'urgent'
+      ) {
+        return false;
+      }
+      if (
         statusFilter !== 'all' &&
         statusFilter !== 'action' &&
+        statusFilter !== 'urgent_expired' &&
         doc.status !== statusFilter
       ) {
         return false;
@@ -106,9 +131,11 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     });
   }, [documents, query, statusFilter, categoryFilter, holderFilter]);
 
-  const statusTabs: { id: StatusFilter; label: string; count: number }[] = [
+  const statusTabs: { id: DocumentStatusFilter; label: string; count: number }[] = [
     { id: 'all', label: 'الكل', count: counts.all },
     { id: 'action', label: 'تحتاج متابعة', count: counts.action },
+    { id: 'urgent_expired', label: 'عاجلة ومنتهية', count: counts.urgent_expired },
+    { id: 'warning', label: 'قريبة', count: counts.warning },
     { id: 'expired', label: 'منتهية', count: counts.expired },
     { id: 'urgent', label: 'عاجل', count: counts.urgent },
     { id: 'safe', label: 'سارية', count: counts.safe },

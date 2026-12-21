@@ -8,18 +8,13 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import {
-  CATEGORY_LABELS,
-  DOCUMENT_PRESETS,
-  RECURRENCE_LABELS,
-} from '../data/presets';
+import { CATEGORY_LABELS, RECURRENCE_LABELS } from '../data/presets';
 import type {
   AppSettings,
   ChecklistItem,
   DocumentAttachment,
   DocumentCategory,
   DocumentItem,
-  DocumentPreset,
   RecurrenceCycle,
 } from '../types/document';
 import {
@@ -34,7 +29,6 @@ import { compressImageFile, sanitizeExternalUrl } from '../utils/security';
 
 interface DocumentFormModalProps {
   initialDoc?: DocumentItem | null;
-  initialPreset?: DocumentPreset | null;
   settings: AppSettings;
   existingHolders: string[];
   onClose: () => void;
@@ -47,7 +41,6 @@ interface DocumentFormModalProps {
 
 export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
   initialDoc,
-  initialPreset,
   settings,
   existingHolders,
   onClose,
@@ -61,27 +54,21 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
   const defaultExpiry = initialDoc?.expiryDate || getTodayISO();
   const initialHijri = getHijriParts(defaultExpiry);
 
-  const [title, setTitle] = useState(
-    initialDoc?.title ?? initialPreset?.title ?? ''
-  );
+  const [title, setTitle] = useState(initialDoc?.title ?? '');
   const [category, setCategory] = useState<DocumentCategory>(
-    initialDoc?.category ?? initialPreset?.category ?? 'identity'
+    initialDoc?.category ?? 'identity'
   );
   const [customCategoryLabel, setCustomCategoryLabel] = useState(
-    initialDoc?.customCategoryLabel ?? initialPreset?.customCategoryLabel ?? ''
+    initialDoc?.customCategoryLabel ?? ''
   );
-  const [holder, setHolder] = useState(
-    initialDoc?.holder ?? initialPreset?.holder ?? 'شخصي'
-  );
-  const [issuer, setIssuer] = useState(
-    initialDoc?.issuer ?? initialPreset?.issuer ?? ''
-  );
+  const [holder, setHolder] = useState(initialDoc?.holder ?? 'شخصي');
+  const [issuer, setIssuer] = useState(initialDoc?.issuer ?? '');
   const [documentNumber, setDocumentNumber] = useState(
     initialDoc?.documentNumber ?? ''
   );
   const [expiryDate, setExpiryDate] = useState(defaultExpiry);
   const [reminderTime, setReminderTime] = useState(
-    initialDoc?.reminderTime ?? initialPreset?.reminderTime ?? '09:00'
+    initialDoc?.reminderTime ?? '09:00'
   );
   const [dateInputMode, setDateInputMode] = useState<'gregorian' | 'hijri'>(
     'gregorian'
@@ -91,37 +78,23 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
   const [hDay, setHDay] = useState(initialHijri.day);
 
   const [reminderDays, setReminderDays] = useState(
-    initialDoc?.reminderDays ??
-      initialPreset?.reminderDays ??
-      settings.defaultReminderDays
+    initialDoc?.reminderDays ?? settings.defaultReminderDays
   );
   const [estimatedCost, setEstimatedCost] = useState(
-    initialDoc?.estimatedCost ?? initialPreset?.estimatedCost ?? 0
+    initialDoc?.estimatedCost ?? 0
   );
-  const [latePenalty, setLatePenalty] = useState(
-    initialDoc?.latePenalty ?? initialPreset?.latePenalty ?? 0
-  );
-  const [renewalUrl, setRenewalUrl] = useState(
-    initialDoc?.renewalUrl ?? initialPreset?.renewalUrl ?? ''
-  );
+  const [latePenalty, setLatePenalty] = useState(initialDoc?.latePenalty ?? 0);
+  const [renewalUrl, setRenewalUrl] = useState(initialDoc?.renewalUrl ?? '');
   const [recurrence, setRecurrence] = useState<RecurrenceCycle>(
-    initialDoc?.recurrence ?? initialPreset?.recurrence ?? 'yearly'
+    initialDoc?.recurrence ?? 'yearly'
   );
   const [notes, setNotes] = useState(initialDoc?.notes ?? '');
   const [attachment, setAttachment] = useState<DocumentAttachment | undefined>(
     initialDoc?.attachment
   );
-  const [checklist, setChecklist] = useState<ChecklistItem[]>(() => {
-    if (initialDoc?.checklist) return initialDoc.checklist;
-    if (initialPreset?.checklist) {
-      return initialPreset.checklist.map((label, idx) => ({
-        id: `preset-${Date.now()}-${idx}`,
-        label,
-        done: false,
-      }));
-    }
-    return [];
-  });
+  const [checklist, setChecklist] = useState<ChecklistItem[]>(
+    () => initialDoc?.checklist ?? []
+  );
   const [newTask, setNewTask] = useState('');
 
   const [scanning, setScanning] = useState(false);
@@ -152,27 +125,6 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
     if (converted) {
       setExpiryDate(converted);
     }
-  };
-
-  const applyPreset = (preset: DocumentPreset) => {
-    setTitle(preset.title);
-    setCategory(preset.category);
-    setCustomCategoryLabel(preset.customCategoryLabel ?? '');
-    setHolder(preset.holder);
-    setIssuer(preset.issuer);
-    setReminderDays(preset.reminderDays);
-    if (preset.reminderTime) setReminderTime(preset.reminderTime);
-    setEstimatedCost(preset.estimatedCost);
-    setLatePenalty(preset.latePenalty);
-    setRenewalUrl(preset.renewalUrl ?? '');
-    setRecurrence(preset.recurrence);
-    setChecklist(
-      preset.checklist.map((label, idx) => ({
-        id: `pre-${idx}-${Date.now()}`,
-        label,
-        done: false,
-      }))
-    );
   };
 
   const handleAIScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -377,27 +329,6 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
                 </p>
               )}
             </div>
-
-            {/* Quick Presets (for new document) */}
-            {!isEditing && (
-              <div>
-                <p className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
-                  قوالب سريعة جاهزة (علاج، مواعيد، وثائق، فواتير):
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {DOCUMENT_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => applyPreset(preset)}
-                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
-                    >
-                      + {preset.title}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
 
             {/* Primary Fields */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

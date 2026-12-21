@@ -4,19 +4,16 @@ import 'package:uuid/uuid.dart';
 
 import 'package:aheeapp/core/theme/app_spacing.dart';
 import 'package:aheeapp/features/wathaiqi/data/hijri_converter.dart';
-import 'package:aheeapp/features/wathaiqi/data/wathaiqi_presets.dart';
 import 'package:aheeapp/features/wathaiqi/domain/entities/wathaiqi_document.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/providers/wathaiqi_provider.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_main_layout_screen.dart';
 
 class AddEditWathaiqiDocumentScreen extends ConsumerStatefulWidget {
   final WathaiqiDocument? existingDoc;
-  final WathaiqiPreset? initialPreset;
 
   const AddEditWathaiqiDocumentScreen({
     super.key,
     this.existingDoc,
-    this.initialPreset,
   });
 
   @override
@@ -76,52 +73,36 @@ class _AddEditWathaiqiDocumentScreenState
   void initState() {
     super.initState();
     final doc = widget.existingDoc;
-    final preset = widget.initialPreset;
     final wSettings = ref.read(wathaiqiSettingsProvider);
 
-    _titleController = TextEditingController(
-      text: doc?.title ?? preset?.title ?? '',
-    );
+    _titleController = TextEditingController(text: doc?.title ?? '');
     _customCategoryController = TextEditingController(
       text: doc?.customCategoryLabel ?? '',
     );
     _holderController = TextEditingController(
-      text: doc?.holder ?? preset?.holder ?? 'شخصي',
+      text: doc?.holder ?? 'شخصي',
     );
     _numberController = TextEditingController(text: doc?.documentNumber ?? '');
-    _issuerController = TextEditingController(
-      text: doc?.issuer ?? preset?.issuer ?? '',
-    );
+    _issuerController = TextEditingController(text: doc?.issuer ?? '');
     _reminderController = TextEditingController(
-      text: '${doc?.reminderDays ?? preset?.reminderDays ?? wSettings.defaultReminderDays}',
+      text: '${doc?.reminderDays ?? wSettings.defaultReminderDays}',
     );
     _costController = TextEditingController(
-      text: doc != null
-          ? '${doc.estimatedCost.round()}'
-          : preset != null
-              ? '${preset.estimatedCost.round()}'
-              : '0',
+      text: doc != null ? '${doc.estimatedCost.round()}' : '0',
     );
     _penaltyController = TextEditingController(
-      text: doc != null
-          ? '${doc.latePenalty.round()}'
-          : preset != null
-              ? '${preset.latePenalty.round()}'
-              : '0',
+      text: doc != null ? '${doc.latePenalty.round()}' : '0',
     );
-    _urlController = TextEditingController(
-      text: doc?.renewalUrl ?? preset?.renewalUrl ?? '',
-    );
+    _urlController = TextEditingController(text: doc?.renewalUrl ?? '');
     _notesController = TextEditingController(text: doc?.notes ?? '');
 
-    _category = doc?.category ?? preset?.category ?? WathaiqiCategory.identity;
-    _recurrence =
-        doc?.recurrence ?? preset?.recurrence ?? WathaiqiRecurrence.yearly;
+    _category = doc?.category ?? WathaiqiCategory.identity;
+    _recurrence = doc?.recurrence ?? WathaiqiRecurrence.yearly;
     _expiryDate =
         doc?.expiryDate ?? DateTime.now().add(const Duration(days: 30));
 
     _reminderEnabled = doc?.reminderEnabled ?? true;
-    final rawTime = doc?.reminderTime ?? preset?.reminderTime ?? 'settings';
+    final rawTime = doc?.reminderTime ?? 'settings';
     _useCustomReminderTime =
         rawTime.trim().isNotEmpty && rawTime.trim() != 'settings' && rawTime.contains(':');
     _reminderTime = _parseTimeOfDay(rawTime, wSettings);
@@ -132,16 +113,6 @@ class _AddEditWathaiqiDocumentScreenState
     _hDay = hParts.day;
     if (doc != null) {
       _checklist = List<WathaiqiChecklistItem>.from(doc.checklist);
-    } else if (preset != null) {
-      _checklist = preset.checklist
-          .map(
-            (label) => WathaiqiChecklistItem(
-              id: _uuid.v4().substring(0, 8),
-              label: label,
-              done: false,
-            ),
-          )
-          .toList();
     } else {
       _checklist = [];
     }
@@ -161,32 +132,6 @@ class _AddEditWathaiqiDocumentScreenState
     _notesController.dispose();
     _newTaskController.dispose();
     super.dispose();
-  }
-
-  void _applyPreset(WathaiqiPreset preset) {
-    final wSettings = ref.read(wathaiqiSettingsProvider);
-    setState(() {
-      _titleController.text = preset.title;
-      _category = preset.category;
-      _holderController.text = preset.holder;
-      _issuerController.text = preset.issuer;
-      _reminderController.text = '${preset.reminderDays}';
-      final hasCustom = preset.reminderTime != 'settings' &&
-          preset.reminderTime.contains(':');
-      _useCustomReminderTime = hasCustom;
-      _reminderTime = _parseTimeOfDay(preset.reminderTime, wSettings);
-      _costController.text = '${preset.estimatedCost.round()}';
-      _penaltyController.text = '${preset.latePenalty.round()}';
-      _urlController.text = preset.renewalUrl ?? '';
-      _recurrence = preset.recurrence;
-      _checklist = preset.checklist
-          .map((label) => WathaiqiChecklistItem(
-                id: _uuid.v4(),
-                label: label,
-                done: false,
-              ))
-          .toList();
-    });
   }
 
   Future<void> _pickExpiryDate() async {
@@ -311,35 +256,6 @@ class _AddEditWathaiqiDocumentScreenState
         child: ListView(
           padding: AppSpacing.edgeInsetsAll16,
           children: [
-            if (!_isEditing) ...[
-              const Text(
-                'قوالب سريعة جاهزة (علاج، مواعيد، وثائق، فواتير):',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: wathaiqiPresets
-                    .map(
-                      (p) => ActionChip(
-                        avatar: Icon(
-                          p.category.icon,
-                          size: 16,
-                          color: wathaiqiPrimaryColor,
-                        ),
-                        label: Text(
-                          '+ ${p.title}',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        onPressed: () => _applyPreset(p),
-                      ),
-                    )
-                    .toList(),
-              ),
-              const SizedBox(height: AppSpacing.s16),
-            ],
-
             TextFormField(
               controller: _titleController,
               decoration: const InputDecoration(

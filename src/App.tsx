@@ -4,7 +4,10 @@ import { CalendarSyncModal } from './components/CalendarSyncModal';
 import { CalendarView } from './components/CalendarView';
 import { DocumentDetailDrawer } from './components/DocumentDetailDrawer';
 import { DocumentFormModal } from './components/DocumentFormModal';
-import { DocumentsView } from './components/DocumentsView';
+import {
+  DocumentsView,
+  type DocumentStatusFilter,
+} from './components/DocumentsView';
 import { FinancialView } from './components/FinancialView';
 import { OverviewView } from './components/OverviewView';
 import { PinLockScreen } from './components/PinLockScreen';
@@ -19,7 +22,6 @@ import type {
   AppView,
   ComputedDocument,
   DocumentItem,
-  DocumentPreset,
 } from './types/document';
 
 const THEME_STORAGE_KEY = 'wathaiqi:theme';
@@ -59,12 +61,13 @@ export function App() {
   const isOnline = useOnlineStatus();
 
   const [activeView, setActiveView] = useState<AppView>('overview');
+  const [documentsStatusFilter, setDocumentsStatusFilter] =
+    useState<DocumentStatusFilter>('all');
   const [theme, setTheme] = useState<'light' | 'dark'>(loadInitialTheme);
 
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
   const [showFormModal, setShowFormModal] = useState(false);
   const [editingDoc, setEditingDoc] = useState<DocumentItem | null>(null);
-  const [selectedPreset, setSelectedPreset] = useState<DocumentPreset | null>(null);
   const [renewingDoc, setRenewingDoc] = useState<ComputedDocument | null>(null);
   const [showCalendarSync, setShowCalendarSync] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -102,19 +105,11 @@ export function App() {
 
   const handleOpenAdd = () => {
     setEditingDoc(null);
-    setSelectedPreset(null);
-    setShowFormModal(true);
-  };
-
-  const handleOpenAddWithPreset = (preset: DocumentPreset) => {
-    setEditingDoc(null);
-    setSelectedPreset(preset);
     setShowFormModal(true);
   };
 
   const handleOpenEdit = (doc: ComputedDocument) => {
     setSelectedDocId(null);
-    setSelectedPreset(null);
     setEditingDoc(doc);
     setShowFormModal(true);
   };
@@ -132,7 +127,6 @@ export function App() {
     }
     setShowFormModal(false);
     setEditingDoc(null);
-    setSelectedPreset(null);
   };
 
   const handleConfirmRenew = (
@@ -164,7 +158,10 @@ export function App() {
         urgentCount={urgentCount}
         theme={theme}
         hasPin={hasPin}
-        onSelectView={setActiveView}
+        onSelectView={(view) => {
+          if (view === 'documents') setDocumentsStatusFilter('all');
+          setActiveView(view);
+        }}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onAddNew={handleOpenAdd}
         onLockNow={lockNow}
@@ -185,11 +182,14 @@ export function App() {
               documents={documents}
               settings={settings}
               onAddNew={handleOpenAdd}
-              onAddWithPreset={handleOpenAddWithPreset}
               onOpenDetail={(doc) => setSelectedDocId(doc.id)}
               onQuickRenew={(doc) => setRenewingDoc(doc)}
               onOpenCalendarSync={() => setShowCalendarSync(true)}
               onNavigate={setActiveView}
+              onOpenDocumentsFilter={(filter) => {
+                setDocumentsStatusFilter(filter);
+                setActiveView('documents');
+              }}
               onToast={showToast}
             />
           )}
@@ -199,6 +199,8 @@ export function App() {
               documents={documents}
               holders={holders}
               settings={settings}
+              statusFilter={documentsStatusFilter}
+              onStatusFilterChange={setDocumentsStatusFilter}
               onAddNew={handleOpenAdd}
               onOpenDetail={(doc) => setSelectedDocId(doc.id)}
               onQuickRenew={(doc) => setRenewingDoc(doc)}
@@ -228,6 +230,10 @@ export function App() {
               documents={documents}
               settings={settings}
               onOpenDetail={(doc) => setSelectedDocId(doc.id)}
+              onOpenDocuments={() => {
+                setDocumentsStatusFilter('all');
+                setActiveView('documents');
+              }}
             />
           )}
 
@@ -255,13 +261,11 @@ export function App() {
       {showFormModal && (
         <DocumentFormModal
           initialDoc={editingDoc}
-          initialPreset={selectedPreset}
           settings={settings}
           existingHolders={holders}
           onClose={() => {
             setShowFormModal(false);
             setEditingDoc(null);
-            setSelectedPreset(null);
           }}
           onSave={handleSaveDocument}
           onToast={showToast}

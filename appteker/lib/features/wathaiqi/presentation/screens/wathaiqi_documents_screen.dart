@@ -21,13 +21,13 @@ class WathaiqiDocumentsScreen extends ConsumerStatefulWidget {
 class _WathaiqiDocumentsScreenState
     extends ConsumerState<WathaiqiDocumentsScreen> {
   String _query = '';
-  String _statusFilter = 'all';
   WathaiqiCategory? _categoryFilter;
 
   @override
   Widget build(BuildContext context) {
     final docsAsync = ref.watch(wathaiqiDocumentsProvider);
     final settings = ref.watch(wathaiqiSettingsProvider);
+    final statusFilter = ref.watch(wathaiqiDocumentsFilterProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -55,16 +55,24 @@ class _WathaiqiDocumentsScreenState
           final q = _query.trim().toLowerCase();
           final filtered = documents.where((doc) {
             final status = doc.statusWithThreshold(settings.urgentThresholdDays);
-            if (_statusFilter == 'action' && status == WathaiqiStatus.safe) {
+            if (statusFilter == 'action' && status == WathaiqiStatus.safe) {
               return false;
             }
-            if (_statusFilter == 'expired' && status != WathaiqiStatus.expired) {
+            if (statusFilter == 'urgent_expired' &&
+                status != WathaiqiStatus.expired &&
+                status != WathaiqiStatus.urgent) {
               return false;
             }
-            if (_statusFilter == 'urgent' && status != WathaiqiStatus.urgent) {
+            if (statusFilter == 'expired' && status != WathaiqiStatus.expired) {
               return false;
             }
-            if (_statusFilter == 'safe' && status != WathaiqiStatus.safe) {
+            if (statusFilter == 'urgent' && status != WathaiqiStatus.urgent) {
+              return false;
+            }
+            if (statusFilter == 'warning' && status != WathaiqiStatus.warning) {
+              return false;
+            }
+            if (statusFilter == 'safe' && status != WathaiqiStatus.safe) {
               return false;
             }
             if (_categoryFilter != null && doc.category != _categoryFilter) {
@@ -104,28 +112,52 @@ class _WathaiqiDocumentsScreenState
                   children: [
                     _FilterChip(
                       label: 'الكل (${documents.length})',
-                      selected: _statusFilter == 'all',
-                      onTap: () => setState(() => _statusFilter = 'all'),
+                      selected: statusFilter == 'all',
+                      onTap: () => ref
+                          .read(wathaiqiDocumentsFilterProvider.notifier)
+                          .setFilter('all'),
                     ),
                     _FilterChip(
                       label: 'تحتاج متابعة',
-                      selected: _statusFilter == 'action',
-                      onTap: () => setState(() => _statusFilter = 'action'),
+                      selected: statusFilter == 'action',
+                      onTap: () => ref
+                          .read(wathaiqiDocumentsFilterProvider.notifier)
+                          .setFilter('action'),
+                    ),
+                    _FilterChip(
+                      label: 'عاجلة ومنتهية',
+                      selected: statusFilter == 'urgent_expired',
+                      onTap: () => ref
+                          .read(wathaiqiDocumentsFilterProvider.notifier)
+                          .setFilter('urgent_expired'),
+                    ),
+                    _FilterChip(
+                      label: 'اقترب موعدها',
+                      selected: statusFilter == 'warning',
+                      onTap: () => ref
+                          .read(wathaiqiDocumentsFilterProvider.notifier)
+                          .setFilter('warning'),
                     ),
                     _FilterChip(
                       label: 'منتهية',
-                      selected: _statusFilter == 'expired',
-                      onTap: () => setState(() => _statusFilter = 'expired'),
+                      selected: statusFilter == 'expired',
+                      onTap: () => ref
+                          .read(wathaiqiDocumentsFilterProvider.notifier)
+                          .setFilter('expired'),
                     ),
                     _FilterChip(
                       label: 'عاجل',
-                      selected: _statusFilter == 'urgent',
-                      onTap: () => setState(() => _statusFilter = 'urgent'),
+                      selected: statusFilter == 'urgent',
+                      onTap: () => ref
+                          .read(wathaiqiDocumentsFilterProvider.notifier)
+                          .setFilter('urgent'),
                     ),
                     _FilterChip(
                       label: 'سارية',
-                      selected: _statusFilter == 'safe',
-                      onTap: () => setState(() => _statusFilter = 'safe'),
+                      selected: statusFilter == 'safe',
+                      onTap: () => ref
+                          .read(wathaiqiDocumentsFilterProvider.notifier)
+                          .setFilter('safe'),
                     ),
                   ],
                 ),
