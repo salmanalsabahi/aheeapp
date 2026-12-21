@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/widgets/exit_confirmation_dialog.dart';
+import 'package:aheeapp/features/auth/data/repositories/auth_repository.dart';
 import 'package:aheeapp/features/auth/domain/entities/app_user.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_calendar_screen.dart';
@@ -52,6 +53,9 @@ class WathaiqiMainLayoutScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final currentIndex = ref.watch(wathaiqiTabProvider);
+    final currentUser = ref.watch(authProvider).asData?.value;
+    final showRoleSwitcher = currentUser != null &&
+        AuthRepository.isQuickProfileIdentifier(currentUser.identifier);
 
     return PopScope(
       canPop: false,
@@ -66,10 +70,11 @@ class WathaiqiMainLayoutScreen extends ConsumerWidget {
       child: Scaffold(
         body: Column(
           children: [
-            // 1-Tap Top Switcher Strip
-            SafeArea(
-              bottom: false,
-              child: Container(
+            if (showRoleSwitcher)
+              // 1-Tap Top Switcher Strip (only for quick guest profiles)
+              SafeArea(
+                bottom: false,
+                child: Container(
                 width: double.infinity,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 7),

@@ -24,8 +24,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
-  bool _isRegisterMode = true;
-  bool _showCustomAccountForm = false;
+  bool? _isRegisterModeOverride;
+  bool? _showCustomAccountFormOverride;
+  bool? _showQuickCardsOverride;
   UserRole _selectedRole = UserRole.client;
   bool _obscurePassword = true;
   bool _isSubmitting = false;
@@ -41,8 +42,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     super.dispose();
   }
 
-  Color get _activeAccent =>
-      _isRegisterMode && _selectedRole == UserRole.client
+  Color _activeAccentFor(bool isRegisterMode) =>
+      isRegisterMode && _selectedRole == UserRole.client
           ? _wathaiqiEmerald
           : AppColors.primary;
 
@@ -66,7 +67,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     }
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit(bool isRegisterMode) async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() {
       _isSubmitting = true;
@@ -75,7 +76,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
     try {
       final notifier = ref.read(authProvider.notifier);
-      if (_isRegisterMode) {
+      if (isRegisterMode) {
         await notifier.register(
           fullName: _fullNameController.text,
           identifier: _identifierController.text,
@@ -110,7 +111,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final accent = _activeAccent;
+    final hasCustomAccounts =
+        ref.watch(hasCustomAuthAccountsProvider).asData?.value ?? false;
+    final showCustomAccountForm =
+        _showCustomAccountFormOverride ?? hasCustomAccounts;
+    final isRegisterMode = _isRegisterModeOverride ?? !hasCustomAccounts;
+    final showQuickCards = _showQuickCardsOverride ?? !hasCustomAccounts;
+    final accent = _activeAccentFor(isRegisterMode);
 
     return Scaffold(
       body: SafeArea(
@@ -123,7 +130,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'مرحباً بك! اختر النظام الذي تريد فتحه',
+                    hasCustomAccounts
+                        ? 'تسجيل الدخول إلى حسابك'
+                        : 'مرحباً بك! اختر النظام الذي تريد فتحه',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
@@ -131,7 +140,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'اضغط على أي بطاقة للدخول المباشر بضغطة واحدة، ويمكنك التبديل بينهما في أي وقت من أعلى الشاشة.',
+                    hasCustomAccounts
+                        ? 'أدخل اسم المستخدم أو البريد وكلمة المرور لفتح حسابك، أو أنشئ حساباً جديداً مستقلاً.'
+                        : 'اضغط على أي بطاقة للدخول السريع، أو أنشئ حساباً محمياً بكلمة مرور.',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: AppColors.textSecondary,
@@ -139,59 +150,61 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   ),
                   const SizedBox(height: AppSpacing.s20),
 
-                  // 1-Tap Quick Launch Card: Wathaiqi
-                  _QuickLaunchBannerCard(
-                    title: 'وثائقي — متابعة الوثائق والمصاريف',
-                    subtitle:
-                        'تذكير انتهاء الهوية، الجواز، تأمين السيارة، عقد الإيجار، التقويم الهجري والميلادي، وحاسبة الادخار الشهري.',
-                    buttonLabel: 'فتح تطبيق وثائقي الآن',
-                    icon: Icons.verified_user_rounded,
-                    color: _wathaiqiEmerald,
-                    isLoading: _isSubmitting,
-                    onTap: () => _quickEnter(UserRole.client),
-                  ),
-                  const SizedBox(height: AppSpacing.s12),
-
-                  // 1-Tap Quick Launch Card: Doctor Clinic
-                  _QuickLaunchBannerCard(
-                    title: 'عيادتي — نظام الطبيب والمرضى',
-                    subtitle:
-                        'إدارة ملفات المرضى، الخطط العلاجية، الجلسات، والمواعيد والتنبيهات الطبية.',
-                    buttonLabel: 'فتح نظام العيادة الآن',
-                    icon: Icons.medical_services_rounded,
-                    color: AppColors.primary,
-                    isLoading: _isSubmitting,
-                    onTap: () => _quickEnter(UserRole.doctor),
-                  ),
-
-                  const SizedBox(height: AppSpacing.s20),
-
-                  // Expandable Custom Account Section
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _showCustomAccountForm = !_showCustomAccountForm;
-                      });
-                    },
-                    icon: Icon(
-                      _showCustomAccountForm
-                          ? Icons.keyboard_arrow_up
-                          : Icons.person_add_alt_1_outlined,
+                  if (!hasCustomAccounts && showQuickCards) ...[
+                    // 1-Tap Quick Launch Card: Wathaiqi
+                    _QuickLaunchBannerCard(
+                      title: 'وثائقي — متابعة الوثائق والمصاريف',
+                      subtitle:
+                          'تذكير انتهاء الهوية، الجواز، تأمين السيارة، عقد الإيجار، التقويم الهجري والميلادي، وحاسبة الادخار الشهري.',
+                      buttonLabel: 'فتح تطبيق وثائقي الآن',
+                      icon: Icons.verified_user_rounded,
+                      color: _wathaiqiEmerald,
+                      isLoading: _isSubmitting,
+                      onTap: () => _quickEnter(UserRole.client),
                     ),
-                    label: Text(
-                      _showCustomAccountForm
-                          ? 'إخفاء نموذج الحساب المخصص'
-                          : 'أو الدخول / إنشاء حساب خاص بكلمة مرور',
+                    const SizedBox(height: AppSpacing.s12),
+
+                    // 1-Tap Quick Launch Card: Doctor Clinic
+                    _QuickLaunchBannerCard(
+                      title: 'عيادتي — نظام الطبيب والمرضى',
+                      subtitle:
+                          'إدارة ملفات المرضى، الخطط العلاجية، الجلسات، والمواعيد والتنبيهات الطبية.',
+                      buttonLabel: 'فتح نظام العيادة الآن',
+                      icon: Icons.medical_services_rounded,
+                      color: AppColors.primary,
+                      isLoading: _isSubmitting,
+                      onTap: () => _quickEnter(UserRole.doctor),
                     ),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                    const SizedBox(height: AppSpacing.s20),
+                  ],
+
+                  if (!hasCustomAccounts)
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _showCustomAccountFormOverride =
+                              !showCustomAccountForm;
+                        });
+                      },
+                      icon: Icon(
+                        showCustomAccountForm
+                            ? Icons.keyboard_arrow_up
+                            : Icons.person_add_alt_1_outlined,
+                      ),
+                      label: Text(
+                        showCustomAccountForm
+                            ? 'إخفاء نموذج الحساب المخصص'
+                            : 'أو الدخول / إنشاء حساب خاص بكلمة مرور',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
-                  ),
 
-                  if (_showCustomAccountForm) ...[
+                  if (showCustomAccountForm) ...[
                     const SizedBox(height: AppSpacing.s16),
                     Container(
                       padding: const EdgeInsets.all(16),
@@ -219,10 +232,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                 Expanded(
                                   child: _ModeTabButton(
                                     label: 'إنشاء حساب جديد',
-                                    selected: _isRegisterMode,
+                                    selected: isRegisterMode,
                                     accent: accent,
                                     onTap: () => setState(() {
-                                      _isRegisterMode = true;
+                                      _isRegisterModeOverride = true;
                                       _errorMessage = null;
                                     }),
                                   ),
@@ -230,10 +243,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                 Expanded(
                                   child: _ModeTabButton(
                                     label: 'تسجيل الدخول',
-                                    selected: !_isRegisterMode,
+                                    selected: !isRegisterMode,
                                     accent: accent,
                                     onTap: () => setState(() {
-                                      _isRegisterMode = false;
+                                      _isRegisterModeOverride = false;
                                       _errorMessage = null;
                                     }),
                                   ),
@@ -243,7 +256,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           ),
                           const SizedBox(height: AppSpacing.s16),
 
-                          if (_isRegisterMode) ...[
+                          if (isRegisterMode) ...[
                             Text(
                               'اختر نوع الحساب:',
                               style: theme.textTheme.titleSmall?.copyWith(
@@ -286,7 +299,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                if (_isRegisterMode) ...[
+                                if (isRegisterMode) ...[
                                   TextFormField(
                                     controller: _fullNameController,
                                     textInputAction: TextInputAction.next,
@@ -331,7 +344,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                   },
                                 ),
                                 const SizedBox(height: AppSpacing.s12),
-                                if (_isRegisterMode) ...[
+                                if (isRegisterMode) ...[
                                   TextFormField(
                                     controller: _phoneController,
                                     textInputAction: TextInputAction.next,
@@ -350,11 +363,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                 TextFormField(
                                   controller: _passwordController,
                                   obscureText: _obscurePassword,
-                                  textInputAction: _isRegisterMode
+                                  textInputAction: isRegisterMode
                                       ? TextInputAction.next
                                       : TextInputAction.done,
                                   onFieldSubmitted: (_) {
-                                    if (!_isRegisterMode) _submit();
+                                    if (!isRegisterMode) _submit(isRegisterMode);
                                   },
                                   decoration: InputDecoration(
                                     labelText: 'كلمة المرور',
@@ -381,13 +394,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                     return null;
                                   },
                                 ),
-                                if (_isRegisterMode) ...[
+                                if (isRegisterMode) ...[
                                   const SizedBox(height: AppSpacing.s12),
                                   TextFormField(
                                     controller: _confirmPasswordController,
                                     obscureText: _obscurePassword,
                                     textInputAction: TextInputAction.done,
-                                    onFieldSubmitted: (_) => _submit(),
+                                    onFieldSubmitted: (_) =>
+                                        _submit(isRegisterMode),
                                     decoration: InputDecoration(
                                       labelText: 'تأكيد كلمة المرور',
                                       prefixIcon:
@@ -406,7 +420,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                 ],
                                 const SizedBox(height: AppSpacing.s16),
                                 FilledButton(
-                                  onPressed: _isSubmitting ? null : _submit,
+                                  onPressed: _isSubmitting
+                                      ? null
+                                      : () => _submit(isRegisterMode),
                                   style: FilledButton.styleFrom(
                                     backgroundColor: accent,
                                     foregroundColor: Colors.white,
@@ -417,7 +433,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                     ),
                                   ),
                                   child: Text(
-                                    _isRegisterMode
+                                    isRegisterMode
                                         ? (_selectedRole == UserRole.client
                                             ? 'إنشاء حساب وثائقي والدخول'
                                             : 'إنشاء حساب طبيب والدخول')
@@ -434,6 +450,53 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         ],
                       ),
                     ),
+                  ],
+
+                  if (hasCustomAccounts) ...[
+                    const SizedBox(height: AppSpacing.s16),
+                    TextButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _showQuickCardsOverride = !showQuickCards;
+                        });
+                      },
+                      icon: Icon(
+                        showQuickCards
+                            ? Icons.keyboard_arrow_up
+                            : Icons.flash_on_outlined,
+                        size: 18,
+                      ),
+                      label: Text(
+                        showQuickCards
+                            ? 'إخفاء الدخول التجريبي السريع'
+                            : 'أو فتح وضع تجريبي منفصل (بدون حساب)',
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                    ),
+                    if (showQuickCards) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _isSubmitting
+                                  ? null
+                                  : () => _quickEnter(UserRole.client),
+                              child: const Text('تجربة وثائقي'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _isSubmitting
+                                  ? null
+                                  : () => _quickEnter(UserRole.doctor),
+                              child: const Text('تجربة العيادة'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
 
                   if (_errorMessage != null) ...[

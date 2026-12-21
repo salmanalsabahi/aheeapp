@@ -212,6 +212,7 @@ export function App() {
               documents={documents}
               settings={settings}
               onOpenDetail={(doc) => setSelectedDocId(doc.id)}
+              onAddNew={handleOpenAdd}
               onToast={showToast}
             />
           )}

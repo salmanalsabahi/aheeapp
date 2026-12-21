@@ -1,7 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarPlus, Download, X } from 'lucide-react';
+import { CalendarPlus, Download, ExternalLink, X } from 'lucide-react';
 import type { AppSettings, ComputedDocument } from '../types/document';
-import { downloadTextFile, generateICSContent } from '../utils/dates';
+import {
+  buildGoogleCalendarEventUrl,
+  downloadTextFile,
+  formatGregorianDate,
+  generateICSContent,
+} from '../utils/dates';
 
 interface CalendarSyncModalProps {
   documents: ComputedDocument[];
@@ -37,7 +42,7 @@ export const CalendarSyncModal: React.FC<CalendarSyncModalProps> = ({
 
   const handleDownload = () => {
     if (targetDocs.length === 0) {
-      onToast('لا توجد وثائق مطابقة للنطاق المختار.');
+      onToast('لا توجد بنود مطابقة للنطاق المختار.');
       return;
     }
     const extraDays: number[] = [];
@@ -62,12 +67,12 @@ export const CalendarSyncModal: React.FC<CalendarSyncModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl">
+      <div className="flex max-h-[90vh] w-full max-w-md flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl">
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
           <div className="flex items-center gap-2">
             <CalendarPlus className="h-4 w-4 text-[var(--accent-primary)]" />
             <h2 className="text-sm font-bold text-[var(--text-primary)]">
-              مزامنة التذكيرات مع تقويم الجوال
+              مزامنة وتفعيل التذكير في التقويم
             </h2>
           </div>
           <button
@@ -79,14 +84,53 @@ export const CalendarSyncModal: React.FC<CalendarSyncModalProps> = ({
           </button>
         </div>
 
-        <div className="space-y-4 p-5 text-xs">
+        <div className="space-y-4 overflow-y-auto p-5 text-xs">
           <p className="leading-relaxed text-[var(--text-secondary)]">
-            يعمل ملف <strong>.ics</strong> مباشرة على تقويم آيفون (Apple Calendar) وتقويم جوجل (Google Calendar) و Outlook ليصلك تنبيه تلقائي حتى بدون فتح المتصفح.
+            افتح أي موعد مباشرة في <strong>تقويم Google</strong> لحفظه وتفعيل المنبّه، أو نزّل ملف <strong>.ics</strong> لاستيراد كل المواعيد دفعة واحدة على تقويم الجوال.
           </p>
+
+          {/* Direct Google Calendar Links */}
+          {targetDocs.length > 0 && (
+            <div className="space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
+              <div className="font-bold text-[var(--text-primary)]">
+                فتح مباشرة في تقويم Google (بضغطة واحدة):
+              </div>
+              <div className="max-h-36 space-y-1.5 overflow-y-auto">
+                {targetDocs.slice(0, 8).map((doc) => (
+                  <div
+                    key={doc.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-[var(--text-primary)]">
+                        {doc.title}
+                      </div>
+                      <div className="tabular-nums text-[11px] text-[var(--text-muted)]">
+                        {formatGregorianDate(doc.expiryDate)} · {doc.holder}
+                      </div>
+                    </div>
+                    <a
+                      href={buildGoogleCalendarEventUrl(
+                        doc,
+                        settings.currency,
+                        includeHijri
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[var(--accent-primary-soft)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--accent-primary)] hover:opacity-90"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      فتح بالتقويم
+                    </a>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Scope */}
           <div className="space-y-2">
-            <span className="font-bold text-[var(--text-primary)]">نطاق التصدير</span>
+            <span className="font-bold text-[var(--text-primary)]">نطاق تصدير الكل (.ics)</span>
             <div className="grid grid-cols-3 gap-1.5">
               {[
                 { id: 'all' as const, label: 'الكل' },
@@ -135,7 +179,7 @@ export const CalendarSyncModal: React.FC<CalendarSyncModalProps> = ({
                 onChange={(e) => setIncludeExtra7(e.target.checked)}
                 className="h-4 w-4 accent-[var(--accent-primary)]"
               />
-              تنبيه إضافي قبل 7 أيام من الانتهاء
+              تنبيه إضافي قبل 7 أيام من الموعد
             </label>
             <label className="flex cursor-pointer items-center gap-2 text-[var(--text-secondary)]">
               <input
@@ -144,7 +188,7 @@ export const CalendarSyncModal: React.FC<CalendarSyncModalProps> = ({
                 onChange={(e) => setIncludeExtra1(e.target.checked)}
                 className="h-4 w-4 accent-[var(--accent-primary)]"
               />
-              تنبيه إضافي قبل يوم واحد من الانتهاء
+              تنبيه إضافي قبل يوم واحد من الموعد
             </label>
             <label className="flex cursor-pointer items-center gap-2 text-[var(--text-secondary)]">
               <input
@@ -153,7 +197,7 @@ export const CalendarSyncModal: React.FC<CalendarSyncModalProps> = ({
                 onChange={(e) => setIncludeSameDay(e.target.checked)}
                 className="h-4 w-4 accent-[var(--accent-primary)]"
               />
-              تنبيه صباح يوم الانتهاء (9:00 ص)
+              تنبيه في وقت الموعد المحدد
             </label>
             <label className="flex cursor-pointer items-center gap-2 text-[var(--text-secondary)]">
               <input
@@ -184,7 +228,7 @@ export const CalendarSyncModal: React.FC<CalendarSyncModalProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-4 py-2 font-semibold text-white hover:bg-[var(--accent-primary-hover)]"
               >
                 <Download className="h-3.5 w-3.5" />
-                تنزيل ملف .ics
+                تنزيل الكل (.ics)
               </button>
             </div>
           </div>

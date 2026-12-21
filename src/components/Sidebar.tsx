@@ -63,8 +63,8 @@ const NAV_ITEMS: {
   },
   {
     id: 'readiness',
-    label: 'السفر والطوارئ',
-    subtitle: 'فحص جواز السفر وبطاقة الطوارئ',
+    label: 'الجاهزية والطوارئ',
+    subtitle: 'تقييم وضع بنودك وبطاقة الطوارئ',
     shortLabel: 'الطوارئ',
     icon: ShieldCheck,
   },

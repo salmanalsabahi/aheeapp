@@ -1,12 +1,9 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
+import 'package:aheeapp/features/wathaiqi/data/device_calendar_bridge.dart';
 import 'package:aheeapp/features/wathaiqi/data/hijri_converter.dart';
 import 'package:aheeapp/features/wathaiqi/data/wathaiqi_presets.dart';
 import 'package:aheeapp/features/wathaiqi/domain/entities/wathaiqi_document.dart';
@@ -69,40 +66,282 @@ class _WathaiqiCalendarScreenState
     });
   }
 
-  Future<void> _exportICS(
+  Future<void> _addSingleToDeviceCalendar(
+    WathaiqiDocument doc,
+    WathaiqiSettings settings,
+  ) async {
+    final ok = await DeviceCalendarBridge.insertEventInDeviceCalendar(
+      doc,
+      settings,
+    );
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذر فتح تقويم الجهاز على هذا الهاتف.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _openCalendarSyncSheet(
     List<WathaiqiDocument> documents,
     WathaiqiSettings settings,
   ) async {
-    if (documents.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('لا توجد وثائق لتصدير تذكيراتها.')),
-      );
-      return;
-    }
-    try {
-      final ics = generateWathaiqiICS(
-        documents,
-        settings.currency,
-        includeHijri: settings.showHijriDates,
-      );
-      final dir = await getTemporaryDirectory();
-      final file = File(
-        '${dir.path}/wathaiqi_reminders_${DateTime.now().millisecondsSinceEpoch}.ics',
-      );
-      await file.writeAsString(ics);
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path)],
-          subject: 'تذكيرات وثائقي لتقويم الجوال (.ics)',
+    final sorted = [...documents]
+      ..sort((a, b) => a.expiryDate.compareTo(b.expiryDate));
+    final focusDate = _selectedDay ?? DateTime(_viewYear, _viewMonth, 1);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: DraggableScrollableSheet(
+          initialChildSize: 0.72,
+          minChildSize: 0.45,
+          maxChildSize: 0.92,
+          expand: false,
+          builder: (_, scrollController) => Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.event_available_outlined,
+                      color: wathaiqiPrimaryColor,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'مزامنة وتفعيل التذكير في تقويم الجهاز',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15.5,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'افتح تقويم جوالك مباشرة لحفظ الموعد وتفعيل منبّه التقويم فيه، أو صدّر كل المواعيد دفعة واحدة.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final ok =
+                              await DeviceCalendarBridge.openDeviceCalendar(
+                            focusDate: focusDate,
+                          );
+                          if (!ok && mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('تعذر فتح تطبيق التقويم.'),
+                              ),
+                            );
+                          }
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: wathaiqiPrimaryColor,
+                          side: const BorderSide(color: wathaiqiPrimaryColor),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                        ),
+                        icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                        label: const Text(
+                          'فتح تقويم الجهاز',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    if (documents.isNotEmpty) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: () async {
+                            Navigator.of(ctx).pop();
+                            final ok = await DeviceCalendarBridge
+                                .openAllEventsInDeviceCalendar(
+                              documents,
+                              settings,
+                            );
+                            if (!ok && mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('تعذر فتح ملف التقويم.'),
+                                ),
+                              );
+                            }
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: wathaiqiPrimaryColor,
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                          ),
+                          icon: const Icon(Icons.sync, size: 18),
+                          label: const Text(
+                            'استيراد الكل للتقويم',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 14),
+                const Divider(height: 1),
+                const SizedBox(height: 10),
+                const Text(
+                  'أضف أي موعد مباشرة إلى تقويم الجهاز (لتعديل المنبّه وحفظه):',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: sorted.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'لا توجد مواعيد أو وثائق مسجلة حالياً.',
+                            style: TextStyle(color: AppColors.textSecondary),
+                          ),
+                        )
+                      : ListView.separated(
+                          controller: scrollController,
+                          itemCount: sorted.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
+                            final doc = sorted[index];
+                            final timeLabel = doc.hasCustomReminderTime
+                                ? doc.reminderTime
+                                : settings.formattedAlarm24;
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).cardColor,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: Colors.grey.withValues(alpha: 0.22),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    doc.category.icon,
+                                    size: 20,
+                                    color: wathaiqiPrimaryColor,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          doc.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                        Text(
+                                          '${WathaiqiDocument.formatIsoDate(doc.expiryDate)} · الساعة $timeLabel · ${doc.holder}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: AppColors.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  FilledButton.tonalIcon(
+                                    onPressed: () {
+                                      Navigator.of(ctx).pop();
+                                      _addSingleToDeviceCalendar(doc, settings);
+                                    },
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: wathaiqiPrimaryColor
+                                          .withValues(alpha: 0.12),
+                                      foregroundColor: wathaiqiPrimaryColor,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 8,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.notification_add_outlined,
+                                      size: 16,
+                                    ),
+                                    label: const Text(
+                                      'أضف للتقويم',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                ),
+                if (documents.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  TextButton.icon(
+                    onPressed: () async {
+                      Navigator.of(ctx).pop();
+                      await DeviceCalendarBridge.shareIcsFile(
+                        documents,
+                        settings,
+                      );
+                    },
+                    icon: const Icon(Icons.share_outlined, size: 16),
+                    label: const Text(
+                      'مشاركة ملف التقويم (.ics) لجهاز آخر',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
-      );
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر إنشاء ملف التقويم (.ics).')),
-        );
-      }
-    }
+      ),
+    );
   }
 
   @override
@@ -117,12 +356,14 @@ class _WathaiqiCalendarScreenState
         title: const Text('التقويم الشهري'),
         actions: [
           IconButton(
-            tooltip: 'مزامنة لتقويم الجوال (.ics)',
-            icon: const Icon(Icons.event_available_outlined,
-                color: wathaiqiPrimaryColor),
+            tooltip: 'مزامنة مع تقويم الجهاز',
+            icon: const Icon(
+              Icons.event_available_outlined,
+              color: wathaiqiPrimaryColor,
+            ),
             onPressed: () {
               final docs = docsAsync.asData?.value ?? [];
-              _exportICS(docs, settings);
+              _openCalendarSyncSheet(docs, settings);
             },
           ),
         ],
@@ -153,8 +394,10 @@ class _WathaiqiCalendarScreenState
           final sideDocs = _selectedDay != null
               ? (docsByDate[WathaiqiDocument.formatIsoDate(_selectedDay!)] ?? [])
               : documents
-                  .where((d) => WathaiqiDocument.formatIsoDate(d.expiryDate)
-                      .startsWith(monthPrefix))
+                  .where(
+                    (d) => WathaiqiDocument.formatIsoDate(d.expiryDate)
+                        .startsWith(monthPrefix),
+                  )
                   .toList();
 
           return ListView(
@@ -216,7 +459,8 @@ class _WathaiqiCalendarScreenState
                           TextButton(
                             onPressed: _goToday,
                             style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
                               minimumSize: const Size(0, 34),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
@@ -336,13 +580,15 @@ class _WathaiqiCalendarScreenState
                                         fontSize: 9,
                                         color: inMonth
                                             ? AppColors.textSecondary
-                                            : Colors.grey.withValues(alpha: 0.35),
+                                            : Colors.grey
+                                                .withValues(alpha: 0.35),
                                       ),
                                     ),
                                   const SizedBox(height: 2),
                                   if (dayDocs.isNotEmpty)
                                     Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
                                       mainAxisSize: MainAxisSize.min,
                                       children: dayDocs.take(3).map((d) {
                                         final st = d.statusWithThreshold(
@@ -386,19 +632,57 @@ class _WathaiqiCalendarScreenState
 
               const SizedBox(height: AppSpacing.s16),
 
-              // Export .ics Banner Button
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () => _exportICS(documents, settings),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: wathaiqiPrimaryColor,
-                    side: const BorderSide(color: wathaiqiPrimaryColor),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+              // Device Calendar Sync Action Buttons
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: FilledButton.icon(
+                      onPressed: () =>
+                          _openCalendarSyncSheet(documents, settings),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: wathaiqiPrimaryColor,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      icon: const Icon(Icons.sync, size: 18),
+                      label: const Text(
+                        'مزامنة وتفعيل التذكير بالتقويم',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
                   ),
-                  icon: const Icon(Icons.calendar_month_outlined),
-                  label: const Text('مزامنة التذكيرات مع تقويم الجوال (.ics)'),
-                ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final ok =
+                            await DeviceCalendarBridge.openDeviceCalendar(
+                          focusDate:
+                              _selectedDay ?? DateTime(_viewYear, _viewMonth, 1),
+                        );
+                        if (!ok && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('تعذر فتح تقويم الجهاز.'),
+                            ),
+                          );
+                        }
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: wathaiqiPrimaryColor,
+                        side: const BorderSide(color: wathaiqiPrimaryColor),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      icon: const Icon(Icons.calendar_month_outlined, size: 18),
+                      label: const Text(
+                        'تقويم الجهاز',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
               ),
 
               const SizedBox(height: AppSpacing.s20),
@@ -436,7 +720,7 @@ class _WathaiqiCalendarScreenState
                   child: Padding(
                     padding: EdgeInsets.all(16),
                     child: Text(
-                      'لا توجد استحقاقات في هذا النطاق.',
+                      'لا توجد استحقاقات أو مواعيد في هذا النطاق.',
                       style: TextStyle(color: AppColors.textSecondary),
                     ),
                   ),
@@ -478,17 +762,39 @@ class _WathaiqiCalendarScreenState
                         '${doc.holder} · ${doc.daysRemainingArabicLabel}'
                         '${settings.showHijriDates ? '\n${gregorianToHijri(doc.expiryDate).formatArabic()}' : ''}',
                       ),
-                      trailing: Text(
-                        doc.estimatedCost > 0
-                            ? formatWathaiqiCurrency(
-                                doc.estimatedCost,
-                                settings.currency,
-                              )
-                            : 'مجاني',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            doc.estimatedCost > 0
+                                ? formatWathaiqiCurrency(
+                                    doc.estimatedCost,
+                                    settings.currency,
+                                  )
+                                : 'مجاني',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'أضف لتقويم الجهاز',
+                            padding: const EdgeInsets.all(6),
+                            constraints: const BoxConstraints(
+                              minWidth: 32,
+                              minHeight: 32,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.notification_add_outlined,
+                              size: 19,
+                              color: wathaiqiPrimaryColor,
+                            ),
+                            onPressed: () =>
+                                _addSingleToDeviceCalendar(doc, settings),
+                          ),
+                        ],
                       ),
                     ),
                   );

@@ -15,7 +15,7 @@ import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart'
 import 'package:aheeapp/features/settings/presentation/widgets/app_lock_settings_section.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/notification_sound_picker_sheet.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/settings_section_title.dart';
-import 'package:aheeapp/features/wathaiqi/data/hijri_converter.dart';
+import 'package:aheeapp/features/wathaiqi/data/device_calendar_bridge.dart';
 import 'package:aheeapp/features/wathaiqi/data/wathaiqi_presets.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/providers/wathaiqi_provider.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_main_layout_screen.dart';
@@ -435,27 +435,20 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
       final docs = ref.read(wathaiqiDocumentsProvider).asData?.value ?? [];
       if (docs.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('لا توجد وثائق لتصديرها.')),
+          const SnackBar(content: Text('لا توجد وثائق أو مواعيد لتصديرها.')),
         );
         return;
       }
       final settings = ref.read(wathaiqiSettingsProvider);
-      final ics = generateWathaiqiICS(
+      final opened = await DeviceCalendarBridge.openAllEventsInDeviceCalendar(
         docs,
-        settings.currency,
-        includeHijri: settings.showHijriDates,
+        settings,
       );
-      final dir = await getTemporaryDirectory();
-      final file = File(
-        '${dir.path}/wathaiqi_reminders_${DateTime.now().millisecondsSinceEpoch}.ics',
-      );
-      await file.writeAsString(ics);
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path)],
-          subject: 'تذكيرات وثائقي (.ics)',
-        ),
-      );
+      if (!opened && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر فتح تقويم الجهاز.')),
+        );
+      }
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

@@ -497,6 +497,82 @@ function escapeICSText(text: string): string {
     .replace(/;/g, '\\;');
 }
 
+function mapRecurrenceToRRule(recurrence: ComputedDocument['recurrence']): string | null {
+  switch (recurrence) {
+    case 'daily':
+      return 'FREQ=DAILY';
+    case 'weekly':
+      return 'FREQ=WEEKLY';
+    case 'monthly':
+      return 'FREQ=MONTHLY';
+    case 'quarterly':
+      return 'FREQ=MONTHLY;INTERVAL=3';
+    case 'semiannual':
+      return 'FREQ=MONTHLY;INTERVAL=6';
+    case 'yearly':
+      return 'FREQ=YEARLY';
+    case 'two_years':
+      return 'FREQ=YEARLY;INTERVAL=2';
+    case 'five_years':
+      return 'FREQ=YEARLY;INTERVAL=5';
+    case 'ten_years':
+      return 'FREQ=YEARLY;INTERVAL=10';
+    default:
+      return null;
+  }
+}
+
+export function buildGoogleCalendarEventUrl(
+  doc: ComputedDocument,
+  currency: CurrencyCode,
+  includeHijri = true
+): string {
+  const timeStr =
+    doc.reminderTime && /^\d{2}:\d{2}$/.test(doc.reminderTime)
+      ? doc.reminderTime
+      : '09:00';
+  const [hh, mm] = timeStr.split(':').map(Number);
+  const baseDate = parseISODate(doc.expiryDate);
+  const start = new Date(
+    baseDate.getFullYear(),
+    baseDate.getMonth(),
+    baseDate.getDate(),
+    Number.isFinite(hh) ? hh : 9,
+    Number.isFinite(mm) ? mm : 0
+  );
+  const end = new Date(start.getTime() + 30 * 60 * 1000);
+  const fmt = (d: Date) =>
+    `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(
+      d.getDate()
+    ).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}${String(
+      d.getMinutes()
+    ).padStart(2, '0')}00`;
+
+  const details: string[] = [
+    `الفئة: ${doc.customCategoryLabel?.trim() || CATEGORY_LABELS[doc.category]}`,
+    `المالك: ${doc.holder}`,
+  ];
+  if (includeHijri) {
+    details.push(`التاريخ الهجري: ${formatHijriDate(doc.expiryDate)}`);
+  }
+  if (doc.estimatedCost > 0) {
+    details.push(`التكلفة التقديرية: ${formatCurrency(doc.estimatedCost, currency)}`);
+  }
+  if (doc.notes) details.push(`ملاحظات: ${doc.notes}`);
+
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: `${doc.title} (${doc.holder})`,
+    dates: `${fmt(start)}/${fmt(end)}`,
+    details: details.join('\n'),
+  });
+  const rrule = mapRecurrenceToRRule(doc.recurrence);
+  if (rrule) {
+    params.set('recur', `RRULE:${rrule}`);
+  }
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
 export function generateICSContent(
   documents: ComputedDocument[],
   currency: CurrencyCode,
@@ -521,13 +597,32 @@ export function generateICSContent(
   const dtStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
 
   for (const doc of documents) {
-    const dtStart = doc.expiryDate.replace(/-/g, '');
-    const nextDay = parseISODate(doc.expiryDate);
-    nextDay.setDate(nextDay.getDate() + 1);
-    const dtEnd = formatDateToISO(nextDay).replace(/-/g, '');
+    const timeStr =
+      doc.reminderTime && /^\d{2}:\d{2}$/.test(doc.reminderTime)
+        ? doc.reminderTime
+        : '09:00';
+    const [hh, mm] = timeStr.split(':').map(Number);
+    const baseDate = parseISODate(doc.expiryDate);
+    const start = new Date(
+      baseDate.getFullYear(),
+      baseDate.getMonth(),
+      baseDate.getDate(),
+      Number.isFinite(hh) ? hh : 9,
+      Number.isFinite(mm) ? mm : 0
+    );
+    const end = new Date(start.getTime() + 30 * 60 * 1000);
+    const fmtDateTime = (d: Date) =>
+      `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(
+        d.getDate()
+      ).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}${String(
+        d.getMinutes()
+      ).padStart(2, '0')}00`;
+
+    const dtStart = fmtDateTime(start);
+    const dtEnd = fmtDateTime(end);
 
     const descParts = [
-      `الفئة: ${CATEGORY_LABELS[doc.category]}`,
+      `الفئة: ${doc.customCategoryLabel?.trim() || CATEGORY_LABELS[doc.category]}`,
       `المالك: ${doc.holder}`,
     ];
     if (doc.documentNumber) descParts.push(`الرقم المرجعي: ${doc.documentNumber}`);
@@ -550,12 +645,15 @@ export function generateICSContent(
       if (extra > 0) alarmDays.add(extra);
     }
 
+    const rrule = mapRecurrenceToRRule(doc.recurrence);
+
     lines.push('BEGIN:VEVENT');
     lines.push(`UID:wathaiqi-${doc.id}@wathaiqi.local`);
     lines.push(`DTSTAMP:${dtStamp}`);
-    lines.push(`DTSTART;VALUE=DATE:${dtStart}`);
-    lines.push(`DTEND;VALUE=DATE:${dtEnd}`);
-    lines.push(`SUMMARY:${escapeICSText(`تجديد: ${doc.title} (${doc.holder})`)}`);
+    lines.push(`DTSTART:${dtStart}`);
+    lines.push(`DTEND:${dtEnd}`);
+    if (rrule) lines.push(`RRULE:${rrule}`);
+    lines.push(`SUMMARY:${escapeICSText(`${doc.title} (${doc.holder})`)}`);
     lines.push(`DESCRIPTION:${escapeICSText(descParts.join('\n'))}`);
 
     for (const d of Array.from(alarmDays).sort((a, b) => b - a)) {
@@ -563,7 +661,7 @@ export function generateICSContent(
       lines.push('ACTION:DISPLAY');
       lines.push(`TRIGGER:-P${d}D`);
       lines.push(
-        `DESCRIPTION:${escapeICSText(`تذكير قبل ${d} يومًا لتجديد ${doc.title}`)}`
+        `DESCRIPTION:${escapeICSText(`تذكير قبل ${d} يومًا: ${doc.title}`)}`
       );
       lines.push('END:VALARM');
     }
@@ -571,8 +669,8 @@ export function generateICSContent(
     if (includeSameDayAlarm) {
       lines.push('BEGIN:VALARM');
       lines.push('ACTION:DISPLAY');
-      lines.push('TRIGGER:PT9H');
-      lines.push(`DESCRIPTION:${escapeICSText(`اليوم موعد انتهاء ${doc.title}`)}`);
+      lines.push('TRIGGER:PT0M');
+      lines.push(`DESCRIPTION:${escapeICSText(`حان موعد: ${doc.title}`)}`);
       lines.push('END:VALARM');
     }
 

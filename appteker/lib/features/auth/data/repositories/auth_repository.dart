@@ -178,15 +178,36 @@ class AuthRepository {
     );
   }
 
-  /// Finds the most recently active user for [role], or creates a ready-to-use
-  /// local account for that role so the user can switch between Doctor & Wathaiqi
-  /// in one tap.
+  static bool isQuickProfileIdentifier(String identifier) {
+    final clean = identifier.trim().toLowerCase();
+    return clean.startsWith('wathaiqi_user') ||
+        clean.startsWith('clinic_doctor');
+  }
+
+  Future<bool> hasCustomPasswordAccounts() async {
+    final db = await _appDatabase.database;
+    final rows = await db.query(
+      DatabaseConstants.tableUsers,
+      columns: [DatabaseConstants.colId],
+      where:
+          '${DatabaseConstants.colIdentifier} NOT LIKE ? AND ${DatabaseConstants.colIdentifier} NOT LIKE ?',
+      whereArgs: ['wathaiqi_user%', 'clinic_doctor%'],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  /// Finds the quick-guest profile for [role], or creates a dedicated local
+  /// guest profile. Never returns a custom password-protected user account.
   Future<AppUser> getOrCreateQuickRoleUser(UserRole role) async {
     final db = await _appDatabase.database;
+    final quickPrefix =
+        role == UserRole.client ? 'wathaiqi_user%' : 'clinic_doctor%';
     final existingRows = await db.query(
       DatabaseConstants.tableUsers,
-      where: '${DatabaseConstants.colRole} = ?',
-      whereArgs: [role.dbValue],
+      where:
+          '${DatabaseConstants.colRole} = ? AND ${DatabaseConstants.colIdentifier} LIKE ?',
+      whereArgs: [role.dbValue, quickPrefix],
       orderBy: '${DatabaseConstants.colUpdatedAt} DESC',
       limit: 1,
     );
@@ -205,13 +226,14 @@ class AuthRepository {
     final salt = _generateSecureSalt();
     final randomSecret = _generateSecureSalt();
     final hash = _derivePasswordHash(randomSecret, salt);
+    final generatedIdentifier = '$defaultIdentifier-${id.substring(0, 6)}';
 
     await db.insert(
       DatabaseConstants.tableUsers,
       {
         DatabaseConstants.colId: id,
         DatabaseConstants.colFullName: defaultName,
-        DatabaseConstants.colIdentifier: '$defaultIdentifier-${id.substring(0, 6)}',
+        DatabaseConstants.colIdentifier: generatedIdentifier,
         DatabaseConstants.colPhone: null,
         DatabaseConstants.colPasswordHash: hash,
         DatabaseConstants.colPasswordSalt: salt,
@@ -225,7 +247,7 @@ class AuthRepository {
     return AppUser(
       id: id,
       fullName: defaultName,
-      identifier: defaultIdentifier,
+      identifier: generatedIdentifier,
       phone: null,
       role: role,
       createdAt: now,

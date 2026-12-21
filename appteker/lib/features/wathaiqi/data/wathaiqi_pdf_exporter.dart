@@ -834,7 +834,7 @@ class _EmergencyPdfPreviewSheetState extends State<_EmergencyPdfPreviewSheet> {
                                   ),
                                   SizedBox(height: 4),
                                   Text(
-                                    'سجل مرجعي سريع للوثائق الرسمية والمركبات والسكن',
+                                    'سجل مرجعي سريع للوثائق والبيانات الصحية والطوارئ',
                                     style: TextStyle(
                                       fontSize: 11,
                                       color: Color(0xFF52504A),

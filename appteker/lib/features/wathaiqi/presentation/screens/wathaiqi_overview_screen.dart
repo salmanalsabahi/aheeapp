@@ -553,8 +553,8 @@ class _WathaiqiOverviewScreenState
                     Expanded(
                       child: _QuickSectionShortcut(
                         icon: Icons.shield_rounded,
-                        title: 'بطاقة الطوارئ والسفر',
-                        subtitle: 'ملخص أرقام وثائقك للطوارئ',
+                        title: 'الجاهزية والطوارئ',
+                        subtitle: 'حالة بنودك وبطاقة الطوارئ',
                         color: AppColors.primary,
                         onTap: () =>
                             ref.read(wathaiqiTabProvider.notifier).setTab(2),

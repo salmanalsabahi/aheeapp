@@ -125,6 +125,8 @@ String generateWathaiqiICS(
   List<WathaiqiDocument> documents,
   String currencyCode, {
   bool includeHijri = true,
+  int defaultHour = 9,
+  int defaultMinute = 0,
 }) {
   final lines = <String>[
     'BEGIN:VCALENDAR',
@@ -141,19 +143,32 @@ String generateWathaiqiICS(
       '${nowUtc.hour.toString().padLeft(2, '0')}${nowUtc.minute.toString().padLeft(2, '0')}${nowUtc.second.toString().padLeft(2, '0')}Z';
 
   for (final doc in documents) {
-    final dtStart = WathaiqiDocument.formatIsoDate(doc.expiryDate)
-        .replaceAll('-', '');
-    final nextDay = doc.expiryDate.add(const Duration(days: 1));
-    final dtEnd = WathaiqiDocument.formatIsoDate(nextDay).replaceAll('-', '');
+    final hour = doc.hasCustomReminderTime ? doc.reminderHour : defaultHour;
+    final minute =
+        doc.hasCustomReminderTime ? doc.reminderMinute : defaultMinute;
+    final start = DateTime(
+      doc.expiryDate.year,
+      doc.expiryDate.month,
+      doc.expiryDate.day,
+      hour,
+      minute,
+    );
+    final end = start.add(const Duration(minutes: 30));
+    String fmtDateTime(DateTime d) =>
+        '${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}T'
+        '${d.hour.toString().padLeft(2, '0')}${d.minute.toString().padLeft(2, '0')}00';
+
+    final dtStart = fmtDateTime(start);
+    final dtEnd = fmtDateTime(end);
 
     final descParts = <String>[
-      'الفئة: ${doc.category.arabicLabel}',
+      'الفئة: ${doc.categoryDisplayLabel}',
       'المالك: ${doc.holder}',
     ];
-    if (doc.documentNumber != null) {
+    if (doc.documentNumber != null && doc.documentNumber!.trim().isNotEmpty) {
       descParts.add('الرقم المرجعي: ${doc.documentNumber}');
     }
-    if (doc.issuer != null) {
+    if (doc.issuer != null && doc.issuer!.trim().isNotEmpty) {
       descParts.add('الجهة: ${doc.issuer}');
     }
     if (includeHijri) {
@@ -171,9 +186,25 @@ String generateWathaiqiICS(
         'غرامة التأخير: ${formatWathaiqiCurrency(doc.latePenalty, currencyCode)}',
       );
     }
-    if (doc.renewalUrl != null) {
-      descParts.add('بوابة التجديد: ${doc.renewalUrl}');
+    if (doc.renewalUrl != null && doc.renewalUrl!.trim().isNotEmpty) {
+      descParts.add('الرابط: ${doc.renewalUrl}');
     }
+    if (doc.notes != null && doc.notes!.trim().isNotEmpty) {
+      descParts.add('ملاحظات: ${doc.notes}');
+    }
+
+    final rrule = switch (doc.recurrence) {
+      WathaiqiRecurrence.none => null,
+      WathaiqiRecurrence.daily => 'FREQ=DAILY',
+      WathaiqiRecurrence.weekly => 'FREQ=WEEKLY',
+      WathaiqiRecurrence.monthly => 'FREQ=MONTHLY',
+      WathaiqiRecurrence.quarterly => 'FREQ=MONTHLY;INTERVAL=3',
+      WathaiqiRecurrence.semiannual => 'FREQ=MONTHLY;INTERVAL=6',
+      WathaiqiRecurrence.yearly => 'FREQ=YEARLY',
+      WathaiqiRecurrence.twoYears => 'FREQ=YEARLY;INTERVAL=2',
+      WathaiqiRecurrence.fiveYears => 'FREQ=YEARLY;INTERVAL=5',
+      WathaiqiRecurrence.tenYears => 'FREQ=YEARLY;INTERVAL=10',
+    };
 
     final alarms = <int>{doc.reminderDays, 7, 1}
       ..removeWhere((d) => d <= 0);
@@ -181,17 +212,25 @@ String generateWathaiqiICS(
     lines.add('BEGIN:VEVENT');
     lines.add('UID:wathaiqi-${doc.id}@aheeapp.local');
     lines.add('DTSTAMP:$dtStamp');
-    lines.add('DTSTART;VALUE=DATE:$dtStart');
-    lines.add('DTEND;VALUE=DATE:$dtEnd');
-    lines.add('SUMMARY:${_escapeICS('تجديد: ${doc.title} (${doc.holder})')}');
+    lines.add('DTSTART:$dtStart');
+    lines.add('DTEND:$dtEnd');
+    if (rrule != null) lines.add('RRULE:$rrule');
+    lines.add('SUMMARY:${_escapeICS('${doc.title} (${doc.holder})')}');
     lines.add('DESCRIPTION:${_escapeICS(descParts.join('\n'))}');
+
+    // On-time reminder alarm
+    lines.add('BEGIN:VALARM');
+    lines.add('ACTION:DISPLAY');
+    lines.add('TRIGGER:PT0M');
+    lines.add('DESCRIPTION:${_escapeICS('حان موعد: ${doc.title}')}');
+    lines.add('END:VALARM');
 
     for (final days in alarms) {
       lines.add('BEGIN:VALARM');
       lines.add('ACTION:DISPLAY');
       lines.add('TRIGGER:-P${days}D');
       lines.add(
-        'DESCRIPTION:${_escapeICS('تذكير قبل $days يوماً لتجديد ${doc.title}')}',
+        'DESCRIPTION:${_escapeICS('تذكير قبل $days يوماً: ${doc.title}')}',
       );
       lines.add('END:VALARM');
     }

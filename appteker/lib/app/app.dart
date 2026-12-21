@@ -5,6 +5,7 @@ import '../core/theme/app_theme.dart';
 import '../core/providers/theme_provider.dart';
 import '../core/providers/app_lock_state_provider.dart';
 import '../core/widgets/app_lock_screen.dart';
+import '../features/auth/presentation/providers/auth_provider.dart';
 import 'routes.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -31,6 +32,9 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final hasSignedInUser = ref.read(authProvider).asData?.value != null;
+    if (!hasSignedInUser) return;
+
     final notifier = ref.read(appLockStateProvider.notifier);
 
     if (state == AppLifecycleState.resumed) {
@@ -50,6 +54,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final themeMode = ref.watch(themeProvider);
     final isLocked = ref.watch(appLockStateProvider);
+    final hasSignedInUser = ref.watch(authProvider).asData?.value != null;
 
     return MaterialApp(
       navigatorKey: navigatorKey,
@@ -67,7 +72,9 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
       ],
       locale: const Locale('ar'),
       builder: (context, child) {
-        if (!isLocked) return child ?? const SizedBox.shrink();
+        if (!isLocked || !hasSignedInUser) {
+          return child ?? const SizedBox.shrink();
+        }
 
         return Navigator(
           onGenerateRoute: (_) => MaterialPageRoute(

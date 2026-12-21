@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aheeapp/core/providers/app_lock_state_provider.dart';
 import 'package:aheeapp/core/providers/database_provider.dart';
 import 'package:aheeapp/features/auth/data/repositories/auth_repository.dart';
 import 'package:aheeapp/features/auth/domain/entities/app_user.dart';
@@ -11,6 +12,11 @@ const String _currentUserIdPrefKey = 'auth_current_user_id';
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final db = ref.watch(databaseProvider);
   return AuthRepository(db);
+});
+
+final hasCustomAuthAccountsProvider = FutureProvider<bool>((ref) async {
+  ref.watch(authProvider);
+  return ref.read(authRepositoryProvider).hasCustomPasswordAccounts();
 });
 
 final authProvider = AsyncNotifierProvider<AuthNotifier, AppUser?>(() {
@@ -58,6 +64,7 @@ class AuthNotifier extends AsyncNotifier<AppUser?> {
     }
 
     ref.read(mainLayoutTabProvider.notifier).setTab(0);
+    ref.read(appLockStateProvider.notifier).unlock();
     state = AsyncValue.data(user);
     return user;
   }
@@ -80,6 +87,7 @@ class AuthNotifier extends AsyncNotifier<AppUser?> {
     }
 
     ref.read(mainLayoutTabProvider.notifier).setTab(0);
+    ref.read(appLockStateProvider.notifier).unlock();
     state = AsyncValue.data(user);
     return user;
   }
@@ -108,6 +116,7 @@ class AuthNotifier extends AsyncNotifier<AppUser?> {
     }
 
     ref.read(mainLayoutTabProvider.notifier).setTab(0);
+    ref.read(appLockStateProvider.notifier).unlock();
     state = AsyncValue.data(user);
     return user;
   }
@@ -116,6 +125,7 @@ class AuthNotifier extends AsyncNotifier<AppUser?> {
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.remove(_currentUserIdPrefKey);
     ref.read(mainLayoutTabProvider.notifier).setTab(0);
+    ref.read(appLockStateProvider.notifier).unlock();
     state = const AsyncValue.data(null);
   }
 }

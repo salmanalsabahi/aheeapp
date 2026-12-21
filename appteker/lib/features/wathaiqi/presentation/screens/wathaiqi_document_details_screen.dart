@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
+import 'package:aheeapp/features/wathaiqi/data/device_calendar_bridge.dart';
 import 'package:aheeapp/features/wathaiqi/data/wathaiqi_presets.dart';
 import 'package:aheeapp/features/wathaiqi/domain/entities/wathaiqi_document.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/providers/wathaiqi_provider.dart';
@@ -283,6 +284,28 @@ class _WathaiqiDocumentDetailsScreenState
                         icon: const Icon(Icons.chat_outlined,
                             size: 18, color: AppColors.statusActive),
                         label: const Text('تذكير واتساب'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final ok =
+                              await DeviceCalendarBridge.insertEventInDeviceCalendar(
+                            doc,
+                            settings,
+                          );
+                          if (!ok && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('تعذر فتح تقويم الجهاز.'),
+                              ),
+                            );
+                          }
+                        },
+                        icon: const Icon(
+                          Icons.event_available_outlined,
+                          size: 18,
+                          color: wathaiqiPrimaryColor,
+                        ),
+                        label: const Text('أضف لتقويم الجهاز'),
                       ),
                       if (safeUrl != null)
                         OutlinedButton.icon(
