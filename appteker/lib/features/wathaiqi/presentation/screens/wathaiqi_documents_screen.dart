@@ -223,7 +223,7 @@ class _WathaiqiDocumentsScreenState
                                   const SizedBox(height: 3),
                                   Text(
                                     '${doc.holder} · ${doc.categoryDisplayLabel}'
-                                    '${doc.reminderTime.isNotEmpty ? ' · الساعة ${doc.reminderTime}' : ''}'
+                                    '${!doc.reminderEnabled ? ' · بدون تنبيه' : doc.hasCustomReminderTime ? ' · الساعة ${doc.reminderTime}' : ''}'
                                     '${doc.checklist.isNotEmpty ? ' · المهام $doneTasks/${doc.checklist.length}' : ''}',
                                     style: const TextStyle(
                                       fontSize: 12,
@@ -242,6 +242,7 @@ class _WathaiqiDocumentsScreenState
                                 ],
                               ),
                               trailing: Column(
+                                mainAxisSize: MainAxisSize.min,
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [

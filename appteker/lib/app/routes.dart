@@ -7,6 +7,7 @@ import 'package:aheeapp/features/treatments/presentation/screens/treatment_detai
 import 'package:aheeapp/features/treatments/presentation/screens/add_edit_treatment_screen.dart';
 import 'package:aheeapp/features/notifications/presentation/screens/notifications_screen.dart';
 import 'package:aheeapp/features/settings/presentation/screens/settings_screen.dart';
+import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_document_details_screen.dart';
 
 class AppRoutes {
   // Entry gate routing to AuthScreen, Doctor MainLayout, or Client Wathaiqi layout
@@ -26,6 +27,7 @@ class AppRoutes {
 
   static const String notifications = '/notifications';
   static const String settings = '/settings';
+  static const String wathaiqiDocumentDetails = '/wathaiqi-document-details';
 
   static Route<dynamic> generateRoute(RouteSettings routeSettings) {
     // Extracting arguments as a Map
@@ -80,6 +82,12 @@ class AppRoutes {
         final treatmentId = args?['treatmentId'] as String?;
         return MaterialPageRoute(
           builder: (_) => AddEditTreatmentScreen(planId: planId!, treatmentId: treatmentId),
+        );
+
+      case wathaiqiDocumentDetails:
+        final documentId = args?['documentId'] as String?;
+        return MaterialPageRoute(
+          builder: (_) => WathaiqiDocumentDetailsScreen(documentId: documentId ?? ''),
         );
 
       default:

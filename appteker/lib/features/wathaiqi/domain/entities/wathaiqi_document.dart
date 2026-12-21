@@ -223,7 +223,8 @@ class WathaiqiDocument {
   final String? documentNumber;
   final String? issuer;
   final DateTime expiryDate;
-  final String reminderTime; // HH:mm
+  final String reminderTime; // 'settings' or 'HH:mm'
+  final bool reminderEnabled;
   final int reminderDays;
   final double estimatedCost;
   final double latePenalty;
@@ -245,7 +246,8 @@ class WathaiqiDocument {
     this.documentNumber,
     this.issuer,
     required this.expiryDate,
-    this.reminderTime = '09:00',
+    this.reminderTime = 'settings',
+    this.reminderEnabled = true,
     this.reminderDays = 30,
     this.estimatedCost = 0,
     this.latePenalty = 0,
@@ -258,6 +260,11 @@ class WathaiqiDocument {
     required this.updatedAt,
   });
 
+  bool get hasCustomReminderTime {
+    final trimmed = reminderTime.trim();
+    return trimmed.isNotEmpty && trimmed != 'settings' && trimmed.contains(':');
+  }
+
   String get categoryDisplayLabel {
     if (customCategoryLabel != null && customCategoryLabel!.trim().isNotEmpty) {
       return customCategoryLabel!.trim();
@@ -269,6 +276,7 @@ class WathaiqiDocument {
   }
 
   int get reminderHour {
+    if (!hasCustomReminderTime) return 9;
     final parts = reminderTime.split(':');
     if (parts.isNotEmpty) {
       final h = int.tryParse(parts.first);
@@ -278,6 +286,7 @@ class WathaiqiDocument {
   }
 
   int get reminderMinute {
+    if (!hasCustomReminderTime) return 0;
     final parts = reminderTime.split(':');
     if (parts.length > 1) {
       final m = int.tryParse(parts[1]);
@@ -364,6 +373,7 @@ class WathaiqiDocument {
     bool clearIssuer = false,
     DateTime? expiryDate,
     String? reminderTime,
+    bool? reminderEnabled,
     int? reminderDays,
     double? estimatedCost,
     double? latePenalty,
@@ -391,6 +401,7 @@ class WathaiqiDocument {
       issuer: clearIssuer ? null : (issuer ?? this.issuer),
       expiryDate: expiryDate ?? this.expiryDate,
       reminderTime: reminderTime ?? this.reminderTime,
+      reminderEnabled: reminderEnabled ?? this.reminderEnabled,
       reminderDays: reminderDays ?? this.reminderDays,
       estimatedCost: estimatedCost ?? this.estimatedCost,
       latePenalty: latePenalty ?? this.latePenalty,
@@ -407,11 +418,14 @@ class WathaiqiDocument {
   Map<String, dynamic> toDbMap() {
     final cleanCustom =
         (customCategoryLabel?.trim().replaceAll('|', ' ') ?? '');
-    final cleanTime = reminderTime.trim().isEmpty ? '09:00' : reminderTime.trim();
-    final encodedCategory =
-        (cleanCustom.isNotEmpty || cleanTime != '09:00')
-            ? '${category.name}|$cleanCustom|$cleanTime'
-            : category.name;
+    final cleanTime =
+        reminderTime.trim().isEmpty ? 'settings' : reminderTime.trim();
+    final enabledFlag = reminderEnabled ? '1' : '0';
+    final encodedCategory = (cleanCustom.isNotEmpty ||
+            cleanTime != 'settings' ||
+            !reminderEnabled)
+        ? '${category.name}|$cleanCustom|$cleanTime|$enabledFlag'
+        : category.name;
 
     return {
       DatabaseConstants.colId: id,
@@ -468,7 +482,9 @@ class WathaiqiDocument {
     final parsedReminderTime =
         (catParts.length > 2 && catParts[2].trim().isNotEmpty)
             ? catParts[2].trim()
-            : '09:00';
+            : 'settings';
+    final parsedReminderEnabled =
+        catParts.length > 3 ? (catParts[3].trim() != '0') : true;
 
     return WathaiqiDocument(
       id: map[DatabaseConstants.colId] as String,
@@ -481,6 +497,7 @@ class WathaiqiDocument {
       issuer: map[DatabaseConstants.colIssuer] as String?,
       expiryDate: DateTime.parse(map[DatabaseConstants.colExpiryDate] as String),
       reminderTime: parsedReminderTime,
+      reminderEnabled: parsedReminderEnabled,
       reminderDays: (map[DatabaseConstants.colReminderDays] as int?) ?? 30,
       estimatedCost:
           (map[DatabaseConstants.colEstimatedCost] as num?)?.toDouble() ?? 0.0,

@@ -345,13 +345,20 @@ class _WathaiqiDocumentDetailsScreenState
                   value: doc.recurrence.arabicLabel,
                 ),
                 _MetaRow(
-                  label: 'التذكير قبل',
-                  value: '${doc.reminderDays} يوماً',
+                  label: 'حالة التنبيه',
+                  value: !doc.reminderEnabled
+                      ? 'معطّل لهذا السجل'
+                      : (doc.reminderDays == 0
+                          ? 'في نفس اليوم'
+                          : 'قبل الموعد بـ ${doc.reminderDays} يوماً'),
                 ),
-                _MetaRow(
-                  label: 'وقت التذكير بالساعة',
-                  value: 'الساعة ${doc.reminderTime}',
-                ),
+                if (doc.reminderEnabled)
+                  _MetaRow(
+                    label: 'وقت التذكير بالساعة',
+                    value: doc.hasCustomReminderTime
+                        ? 'مخصص · الساعة ${doc.reminderTime}'
+                        : 'حسب الإعدادات (${settings.formattedAlarmTime})',
+                  ),
               ],
             ),
           ),
@@ -491,9 +498,15 @@ class _MetaRow extends StatelessWidget {
         label,
         style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
       ),
-      trailing: Text(
-        value,
-        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+      trailing: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 190),
+        child: Text(
+          value,
+          textAlign: TextAlign.end,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+        ),
       ),
     );
   }

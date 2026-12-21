@@ -283,10 +283,14 @@ class _WathaiqiReadinessScreenState
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              '${entry.key} (${entry.value.length} وثيقة)',
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            Expanded(
+                              child: Text(
+                                '${entry.key} (${entry.value.length} وثيقة)',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
                             ),
+                            const SizedBox(width: 8),
                             Text(
                               '$score%',
                               style: const TextStyle(
@@ -313,20 +317,32 @@ class _WathaiqiReadinessScreenState
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'بطاقة الطوارئ المرجعية',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+                  Expanded(
+                    child: Text(
+                      'بطاقة الطوارئ المرجعية',
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 4),
                   Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
                         tooltip: _maskNumbers ? 'إظهار الأرقام' : 'إخفاء الأرقام',
+                        padding: const EdgeInsets.all(6),
+                        constraints: const BoxConstraints(
+                          minWidth: 34,
+                          minHeight: 34,
+                        ),
+                        visualDensity: VisualDensity.compact,
                         icon: Icon(
                           _maskNumbers
                               ? Icons.visibility_outlined
                               : Icons.visibility_off_outlined,
+                          size: 20,
                           color: wathaiqiPrimaryColor,
                         ),
                         onPressed: () =>
@@ -334,7 +350,13 @@ class _WathaiqiReadinessScreenState
                       ),
                       IconButton(
                         tooltip: 'نسخ البطاقة',
-                        icon: const Icon(Icons.copy, size: 20),
+                        padding: const EdgeInsets.all(6),
+                        constraints: const BoxConstraints(
+                          minWidth: 34,
+                          minHeight: 34,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.copy, size: 19),
                         onPressed: () async {
                           await Clipboard.setData(
                             ClipboardData(text: _buildEmergencyText(emergencyDocs)),
@@ -350,9 +372,15 @@ class _WathaiqiReadinessScreenState
                       ),
                       IconButton(
                         tooltip: 'طباعة / تصدير PDF',
+                        padding: const EdgeInsets.all(6),
+                        constraints: const BoxConstraints(
+                          minWidth: 34,
+                          minHeight: 34,
+                        ),
+                        visualDensity: VisualDensity.compact,
                         icon: const Icon(
                           Icons.picture_as_pdf_outlined,
-                          size: 20,
+                          size: 19,
                           color: wathaiqiPrimaryColor,
                         ),
                         onPressed: () {
@@ -365,7 +393,13 @@ class _WathaiqiReadinessScreenState
                       ),
                       IconButton(
                         tooltip: 'مشاركة البطاقة',
-                        icon: const Icon(Icons.share_outlined, size: 20),
+                        padding: const EdgeInsets.all(6),
+                        constraints: const BoxConstraints(
+                          minWidth: 34,
+                          minHeight: 34,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.share_outlined, size: 19),
                         onPressed: () {
                           SharePlus.instance.share(
                             ShareParams(text: _buildEmergencyText(emergencyDocs)),

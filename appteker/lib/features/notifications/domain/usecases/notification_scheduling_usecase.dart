@@ -23,19 +23,12 @@ class NotificationSchedulingUseCase {
   /// Safety cap so a very small interval can never flood the alarm manager.
   static const int maxReminderSlots = 8;
 
-  /// Slot 0 keeps the historical id so notifications scheduled by older
-  /// versions of the app are still cancelled correctly.
   int _notificationIdForSlot(String treatmentId, int slot) {
-    if (slot == 0) return treatmentId.hashCode;
-    return Object.hash(treatmentId, 'slot$slot');
+    return LocalNotificationService.stableHash31('clinic|$treatmentId|$slot');
   }
 
   Future<void> syncTreatmentNotification(Treatment treatment) async {
-    // Cancel every possible slot first, so changing the interval or the
-    // reminder days never leaves a stale follow-up reminder behind.
-    for (var slot = 0; slot < maxReminderSlots; slot++) {
-      await _notificationService.cancelNotification(_notificationIdForSlot(treatment.id, slot));
-    }
+    await cancelTreatmentNotification(treatment.id);
 
     // Check if notifications are enabled
     if (!_settingsRepository.getNotificationsEnabled()) {
@@ -96,9 +89,13 @@ class NotificationSchedulingUseCase {
     ];
 
     final scheduleNow = DateTime.now();
+    final seenMillis = <int>{};
     for (var slot = 0; slot < scheduleDateTimes.length; slot++) {
       final scheduleDateTime = scheduleDateTimes[slot];
       if (!scheduleDateTime.isAfter(scheduleNow)) {
+        continue;
+      }
+      if (!seenMillis.add(scheduleDateTime.millisecondsSinceEpoch)) {
         continue;
       }
 
@@ -126,6 +123,10 @@ class NotificationSchedulingUseCase {
   /// [alarmHour], then one every [intervalHours] as long as we stay
   /// on the same calendar day.
   List<DateTime> _buildReminderSchedule(DateTime reminderDay, int intervalHours, int alarmHour) {
+    if (intervalHours <= 0) {
+      return [DateTime(reminderDay.year, reminderDay.month, reminderDay.day, alarmHour)];
+    }
+
     final schedule = <DateTime>[];
     var hourOffset = 0;
 
@@ -145,6 +146,16 @@ class NotificationSchedulingUseCase {
   Future<void> cancelTreatmentNotification(String treatmentId) async {
     for (var slot = 0; slot < maxReminderSlots; slot++) {
       await _notificationService.cancelNotification(_notificationIdForSlot(treatmentId, slot));
+    }
+    try {
+      final pending = await _notificationService.getPendingNotifications();
+      for (final req in pending) {
+        if (req.payload == treatmentId) {
+          await _notificationService.cancelNotification(req.id);
+        }
+      }
+    } catch (_) {
+      // Ignore if platform doesn't support pending requests query
     }
   }
 }

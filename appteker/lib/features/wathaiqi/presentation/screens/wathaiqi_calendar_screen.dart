@@ -178,6 +178,12 @@ class _WathaiqiCalendarScreenState
                         children: [
                           IconButton(
                             onPressed: _prevMonth,
+                            padding: const EdgeInsets.all(6),
+                            constraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 34,
+                            ),
+                            visualDensity: VisualDensity.compact,
                             icon: const Icon(Icons.chevron_right),
                             tooltip: 'الشهر السابق',
                           ),
@@ -186,16 +192,20 @@ class _WathaiqiCalendarScreenState
                               children: [
                                 Text(
                                   '${arabicMonths[_viewMonth - 1]} $_viewYear',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    fontSize: 16,
+                                    fontSize: 15.5,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
                                 if (settings.showHijriDates)
                                   Text(
                                     formatHijriMonthSpan(_viewYear, _viewMonth),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 11.5,
                                       color: wathaiqiPrimaryColor,
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -205,6 +215,11 @@ class _WathaiqiCalendarScreenState
                           ),
                           TextButton(
                             onPressed: _goToday,
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              minimumSize: const Size(0, 34),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
                             child: const Text(
                               'اليوم',
                               style: TextStyle(color: wathaiqiPrimaryColor),
@@ -212,6 +227,12 @@ class _WathaiqiCalendarScreenState
                           ),
                           IconButton(
                             onPressed: _nextMonth,
+                            padding: const EdgeInsets.all(6),
+                            constraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 34,
+                            ),
+                            visualDensity: VisualDensity.compact,
                             icon: const Icon(Icons.chevron_left),
                             tooltip: 'الشهر التالي',
                           ),
@@ -250,7 +271,7 @@ class _WathaiqiCalendarScreenState
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: 7,
-                        childAspectRatio: 0.85,
+                        childAspectRatio: 0.72,
                       ),
                       itemBuilder: (context, index) {
                         final cellDate = cells[index];
@@ -288,65 +309,71 @@ class _WathaiqiCalendarScreenState
                                     )
                                   : null,
                             ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  '${cellDate.day}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: isToday
-                                        ? FontWeight.bold
-                                        : FontWeight.w600,
-                                    color: !inMonth
-                                        ? Colors.grey.withValues(alpha: 0.45)
-                                        : isToday
-                                            ? wathaiqiPrimaryColor
-                                            : null,
-                                  ),
-                                ),
-                                if (settings.showHijriDates)
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
                                   Text(
-                                    '${hijri.day}',
+                                    '${cellDate.day}',
                                     style: TextStyle(
-                                      fontSize: 9,
-                                      color: inMonth
-                                          ? AppColors.textSecondary
-                                          : Colors.grey.withValues(alpha: 0.35),
+                                      fontSize: 12,
+                                      fontWeight: isToday
+                                          ? FontWeight.bold
+                                          : FontWeight.w600,
+                                      color: !inMonth
+                                          ? Colors.grey.withValues(alpha: 0.45)
+                                          : isToday
+                                              ? wathaiqiPrimaryColor
+                                              : null,
                                     ),
                                   ),
-                                if (dayDocs.isNotEmpty)
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: dayDocs.take(3).map((d) {
-                                      final st = d.statusWithThreshold(
-                                        settings.urgentThresholdDays,
-                                      );
-                                      final dotColor = switch (st) {
-                                        WathaiqiStatus.expired ||
-                                        WathaiqiStatus.urgent =>
-                                          AppColors.statusExpired,
-                                        WathaiqiStatus.warning =>
-                                          AppColors.statusEndingSoon,
-                                        WathaiqiStatus.safe =>
-                                          AppColors.statusActive,
-                                      };
-                                      return Container(
-                                        width: 5,
-                                        height: 5,
-                                        margin: const EdgeInsets.symmetric(
-                                          horizontal: 1,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: dotColor,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      );
-                                    }).toList(),
-                                  )
-                                else
-                                  const SizedBox(height: 5),
-                              ],
+                                  if (settings.showHijriDates)
+                                    Text(
+                                      '${hijri.day}',
+                                      style: TextStyle(
+                                        fontSize: 9,
+                                        color: inMonth
+                                            ? AppColors.textSecondary
+                                            : Colors.grey.withValues(alpha: 0.35),
+                                      ),
+                                    ),
+                                  const SizedBox(height: 2),
+                                  if (dayDocs.isNotEmpty)
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: dayDocs.take(3).map((d) {
+                                        final st = d.statusWithThreshold(
+                                          settings.urgentThresholdDays,
+                                        );
+                                        final dotColor = switch (st) {
+                                          WathaiqiStatus.expired ||
+                                          WathaiqiStatus.urgent =>
+                                            AppColors.statusExpired,
+                                          WathaiqiStatus.warning =>
+                                            AppColors.statusEndingSoon,
+                                          WathaiqiStatus.safe =>
+                                            AppColors.statusActive,
+                                        };
+                                        return Container(
+                                          width: 5,
+                                          height: 5,
+                                          margin: const EdgeInsets.symmetric(
+                                            horizontal: 1,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: dotColor,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        );
+                                      }).toList(),
+                                    )
+                                  else
+                                    const SizedBox(height: 5),
+                                ],
+                              ),
                             ),
                           ),
                         );

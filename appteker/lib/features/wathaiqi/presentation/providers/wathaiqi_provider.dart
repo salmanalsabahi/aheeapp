@@ -11,32 +11,66 @@ import 'package:aheeapp/features/wathaiqi/data/repositories/wathaiqi_repository.
 import 'package:aheeapp/features/wathaiqi/data/wathaiqi_presets.dart';
 import 'package:aheeapp/features/wathaiqi/domain/entities/wathaiqi_document.dart';
 
+const String _wathaiqiTrackedNotifIdsKey = 'wathaiqi_scheduled_notif_ids';
+
 final wathaiqiRepositoryProvider = Provider<WathaiqiRepository>((ref) {
   return WathaiqiRepository(ref.watch(databaseProvider));
 });
 
 class WathaiqiSettings {
   final String currency;
+  final bool notificationsEnabled;
   final int defaultReminderDays;
+  final int repeatIntervalHours; // 0 = once (no hourly repeat), 2/4/6/8/12 = repeat hours
+  final int alarmHour;
+  final int alarmMinute;
+  final String notificationSound;
   final int urgentThresholdDays;
   final bool showHijriDates;
 
   const WathaiqiSettings({
     this.currency = 'SAR',
+    this.notificationsEnabled = true,
     this.defaultReminderDays = 30,
+    this.repeatIntervalHours = 0,
+    this.alarmHour = 9,
+    this.alarmMinute = 0,
+    this.notificationSound = 'tone_01',
     this.urgentThresholdDays = 14,
     this.showHijriDates = true,
   });
 
+  String get formattedAlarmTime {
+    final period = alarmHour >= 12 ? 'م' : 'ص';
+    final displayHour = alarmHour == 0
+        ? 12
+        : (alarmHour > 12 ? alarmHour - 12 : alarmHour);
+    final mm = alarmMinute.toString().padLeft(2, '0');
+    return '$displayHour:$mm $period';
+  }
+
+  String get formattedAlarm24 =>
+      '${alarmHour.toString().padLeft(2, '0')}:${alarmMinute.toString().padLeft(2, '0')}';
+
   WathaiqiSettings copyWith({
     String? currency,
+    bool? notificationsEnabled,
     int? defaultReminderDays,
+    int? repeatIntervalHours,
+    int? alarmHour,
+    int? alarmMinute,
+    String? notificationSound,
     int? urgentThresholdDays,
     bool? showHijriDates,
   }) {
     return WathaiqiSettings(
       currency: currency ?? this.currency,
+      notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
       defaultReminderDays: defaultReminderDays ?? this.defaultReminderDays,
+      repeatIntervalHours: repeatIntervalHours ?? this.repeatIntervalHours,
+      alarmHour: alarmHour ?? this.alarmHour,
+      alarmMinute: alarmMinute ?? this.alarmMinute,
+      notificationSound: notificationSound ?? this.notificationSound,
       urgentThresholdDays: urgentThresholdDays ?? this.urgentThresholdDays,
       showHijriDates: showHijriDates ?? this.showHijriDates,
     );
@@ -55,10 +89,19 @@ class WathaiqiSettingsNotifier extends Notifier<WathaiqiSettings> {
     final p = _prefix;
     return WathaiqiSettings(
       currency: prefs.getString('${p}_currency') ?? 'SAR',
+      notificationsEnabled: prefs.getBool('${p}_notif_enabled') ?? true,
       defaultReminderDays: prefs.getInt('${p}_reminder_days') ?? 30,
+      repeatIntervalHours: prefs.getInt('${p}_repeat_hours') ?? 0,
+      alarmHour: prefs.getInt('${p}_alarm_hour') ?? 9,
+      alarmMinute: prefs.getInt('${p}_alarm_minute') ?? 0,
+      notificationSound: prefs.getString('${p}_notif_sound') ?? 'tone_01',
       urgentThresholdDays: prefs.getInt('${p}_urgent_days') ?? 14,
       showHijriDates: prefs.getBool('${p}_show_hijri') ?? true,
     );
+  }
+
+  Future<void> _rescheduleIfLoaded() async {
+    await ref.read(wathaiqiDocumentsProvider.notifier).rescheduleAll();
   }
 
   Future<void> setCurrency(String code) async {
@@ -67,11 +110,43 @@ class WathaiqiSettingsNotifier extends Notifier<WathaiqiSettings> {
     state = state.copyWith(currency: code);
   }
 
+  Future<void> setNotificationsEnabled(bool enabled) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setBool('${_prefix}_notif_enabled', enabled);
+    state = state.copyWith(notificationsEnabled: enabled);
+    await _rescheduleIfLoaded();
+  }
+
   Future<void> setDefaultReminderDays(int days) async {
-    final clamped = days.clamp(1, 365);
+    final clamped = days.clamp(0, 365);
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.setInt('${_prefix}_reminder_days', clamped);
     state = state.copyWith(defaultReminderDays: clamped);
+  }
+
+  Future<void> setRepeatIntervalHours(int hours) async {
+    final clamped = hours.clamp(0, 12);
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setInt('${_prefix}_repeat_hours', clamped);
+    state = state.copyWith(repeatIntervalHours: clamped);
+    await _rescheduleIfLoaded();
+  }
+
+  Future<void> setAlarmTime(int hour, int minute) async {
+    final h = hour.clamp(0, 23);
+    final m = minute.clamp(0, 59);
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setInt('${_prefix}_alarm_hour', h);
+    await prefs.setInt('${_prefix}_alarm_minute', m);
+    state = state.copyWith(alarmHour: h, alarmMinute: m);
+    await _rescheduleIfLoaded();
+  }
+
+  Future<void> setNotificationSound(String soundId) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setString('${_prefix}_notif_sound', soundId);
+    state = state.copyWith(notificationSound: soundId);
+    await _rescheduleIfLoaded();
   }
 
   Future<void> setUrgentThresholdDays(int days) async {
@@ -100,122 +175,225 @@ final wathaiqiDocumentsProvider =
 
 class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
   static const Uuid _uuid = Uuid();
+  Future<void> _notifSyncChain = Future.value();
 
   int _notificationIdFor(String docId, int slot) {
-    return ((docId.hashCode & 0x0FFFFFFF) * 10 + slot) & 0x7FFFFFFF;
+    return LocalNotificationService.stableHash31('wathaiqi|$docId|$slot');
   }
 
-  Future<void> _scheduleNotificationsForDoc(WathaiqiDocument doc) async {
+  Future<void> _enqueueNotifTask(Future<void> Function() task) {
+    final next = _notifSyncChain.then((_) => task()).catchError((_) {});
+    _notifSyncChain = next;
+    return next;
+  }
+
+  Future<void> _cancelAllWathaiqiNotificationsInternal() async {
     try {
       final service = LocalNotificationService();
-      final soundId = ref.read(settingsProvider).notificationSound;
-      final int hour = doc.reminderHour;
-      final int minute = doc.reminderMinute;
+      final prefs = ref.read(sharedPreferencesProvider);
 
-      // Cancel up to 8 previous slots for this item
-      for (var s = 1; s <= 8; s++) {
-        await service.cancelNotification(_notificationIdFor(doc.id, s));
+      // 1. Cancel every previously tracked notification ID
+      final tracked =
+          prefs.getStringList(_wathaiqiTrackedNotifIdsKey) ?? const [];
+      for (final rawId in tracked) {
+        final parsed = int.tryParse(rawId);
+        if (parsed != null) {
+          await service.cancelNotification(parsed);
+        }
       }
 
-      if (doc.recurrence == WathaiqiRecurrence.daily) {
-        // Schedule daily medication/habit reminder at exact hour:minute for upcoming 7 days
-        final now = DateTime.now();
-        var slot = 0;
-        for (int dayOffset = 0; dayOffset < 7; dayOffset++) {
-          final day = now.add(Duration(days: dayOffset));
-          final scheduledAt = DateTime(
-            day.year,
-            day.month,
-            day.day,
-            hour,
-            minute,
-          );
-          if (scheduledAt.isAfter(now)) {
-            slot++;
-            await service.scheduleNotification(
-              id: _notificationIdFor(doc.id, slot),
-              title: 'موعد التذكير اليومي: ${doc.title}',
-              body:
-                  'حان الآن موعد "${doc.title}" (${doc.holder})${doc.documentNumber != null ? ' — ${doc.documentNumber}' : ''}.',
-              scheduledDate: scheduledAt,
-              payload: doc.id,
-              sound: soundId,
-            );
-          }
+      // 2. Also cancel any pending platform request carrying a wathaiqi: payload
+      final pending = await service.getPendingNotifications();
+      for (final req in pending) {
+        if (req.payload != null && req.payload!.startsWith('wathaiqi:')) {
+          await service.cancelNotification(req.id);
         }
+      }
+
+      await prefs.setStringList(_wathaiqiTrackedNotifIdsKey, const []);
+    } catch (_) {
+      // Ignore on platforms without local notifications (e.g. web)
+    }
+  }
+
+  Future<void> _syncAllWathaiqiNotifications(List<WathaiqiDocument> docs) {
+    return _enqueueNotifTask(() async {
+      await _cancelAllWathaiqiNotificationsInternal();
+
+      final wSettings = ref.read(wathaiqiSettingsProvider);
+      if (!wSettings.notificationsEnabled || docs.isEmpty) {
         return;
       }
 
-      final offsets = <int>{doc.reminderDays, 7, 1, 0}.toList();
-      var slot = 0;
-      for (final daysBefore in offsets) {
-        slot++;
-        final notifId = _notificationIdFor(doc.id, slot);
-        final targetDay = doc.expiryDate.subtract(Duration(days: daysBefore));
-        final scheduledAt = DateTime(
-          targetDay.year,
-          targetDay.month,
-          targetDay.day,
-          hour,
-          minute,
-        );
-        if (scheduledAt.isAfter(DateTime.now())) {
-          final String bodyText = daysBefore == 0
-              ? 'اليوم هو موعد "${doc.title}" (${doc.holder}) الساعة ${doc.reminderTime}.'
-              : 'باقي $daysBefore يوماً على موعد "${doc.title}" (${doc.holder}) بتاريخ ${WathaiqiDocument.formatIsoDate(doc.expiryDate)}.';
-          await service.scheduleNotification(
-            id: notifId,
-            title: 'تذكير وثائقي: ${doc.title}',
-            body: bodyText,
-            scheduledDate: scheduledAt,
-            payload: doc.id,
-            sound: soundId,
+      try {
+        final service = LocalNotificationService();
+        final prefs = ref.read(sharedPreferencesProvider);
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day);
+        final scheduledIds = <String>[];
+
+        const ordinalLabels = [
+          'التذكير الأول',
+          'التذكير الثاني - تذكير متكرر',
+          'التذكير الثالث - تذكير متكرر',
+          'التذكير الرابع - تذكير متكرر',
+        ];
+
+        for (final doc in docs) {
+          if (!doc.reminderEnabled) continue;
+
+          final int hour = doc.hasCustomReminderTime
+              ? doc.reminderHour
+              : wSettings.alarmHour;
+          final int minute = doc.hasCustomReminderTime
+              ? doc.reminderMinute
+              : wSettings.alarmMinute;
+          final seenMillis = <int>{};
+          var slot = 0;
+
+          if (doc.recurrence == WathaiqiRecurrence.daily) {
+            final expDay = DateTime(
+              doc.expiryDate.year,
+              doc.expiryDate.month,
+              doc.expiryDate.day,
+            );
+            final startDay = expDay.isAfter(today) ? expDay : today;
+            for (int dayOffset = 0; dayOffset < 7; dayOffset++) {
+              final day = startDay.add(Duration(days: dayOffset));
+              final scheduledAt =
+                  DateTime(day.year, day.month, day.day, hour, minute);
+              if (scheduledAt.isAfter(now) &&
+                  seenMillis.add(scheduledAt.millisecondsSinceEpoch)) {
+                slot++;
+                final notifId = _notificationIdFor(doc.id, slot);
+                await service.scheduleNotification(
+                  id: notifId,
+                  title: 'موعد التذكير اليومي: ${doc.title}',
+                  body:
+                      'حان الآن موعد "${doc.title}" (${doc.holder})${doc.documentNumber != null ? ' — ${doc.documentNumber}' : ''}.',
+                  scheduledDate: scheduledAt,
+                  payload: 'wathaiqi:${doc.id}',
+                  sound: wSettings.notificationSound,
+                );
+                scheduledIds.add(notifId.toString());
+              }
+            }
+            continue;
+          }
+
+          // Non-daily items: never schedule reminders for items already expired in the past
+          final expDay = DateTime(
+            doc.expiryDate.year,
+            doc.expiryDate.month,
+            doc.expiryDate.day,
           );
+          if (expDay.isBefore(today)) {
+            continue;
+          }
+
+          final rawTargetDay =
+              expDay.subtract(Duration(days: doc.reminderDays));
+          final primaryDay =
+              rawTargetDay.isBefore(today) ? today : rawTargetDay;
+
+          final targetDays = <DateTime>[primaryDay];
+          if (expDay != primaryDay) {
+            targetDays.add(expDay);
+          }
+
+          final repeatInterval = wSettings.repeatIntervalHours;
+
+          for (final targetDay in targetDays) {
+            final dayTimes = <DateTime>[];
+            if (repeatInterval <= 0) {
+              dayTimes.add(
+                DateTime(
+                  targetDay.year,
+                  targetDay.month,
+                  targetDay.day,
+                  hour,
+                  minute,
+                ),
+              );
+            } else {
+              int h = hour;
+              while (h < 24 && dayTimes.length < 4) {
+                dayTimes.add(
+                  DateTime(
+                    targetDay.year,
+                    targetDay.month,
+                    targetDay.day,
+                    h,
+                    minute,
+                  ),
+                );
+                h += repeatInterval;
+              }
+            }
+
+            final bool isDueDay = targetDay == expDay;
+            for (int i = 0; i < dayTimes.length; i++) {
+              final scheduledAt = dayTimes[i];
+              if (!scheduledAt.isAfter(now)) continue;
+              if (!seenMillis.add(scheduledAt.millisecondsSinceEpoch)) continue;
+              if (slot >= 8) break;
+
+              slot++;
+              final notifId = _notificationIdFor(doc.id, slot);
+              final timeStr =
+                  '${scheduledAt.hour.toString().padLeft(2, '0')}:${scheduledAt.minute.toString().padLeft(2, '0')}';
+              final baseBody = isDueDay
+                  ? 'اليوم هو موعد "${doc.title}" (${doc.holder}) الساعة $timeStr.'
+                  : 'تذكير لموعد "${doc.title}" (${doc.holder}) بتاريخ ${WathaiqiDocument.formatIsoDate(doc.expiryDate)}.';
+              final body = repeatInterval > 0 && i < ordinalLabels.length
+                  ? '$baseBody (${ordinalLabels[i]})'
+                  : baseBody;
+
+              await service.scheduleNotification(
+                id: notifId,
+                title: repeatInterval > 0 && i > 0
+                    ? 'تذكير وثائقي: ${doc.title} (${ordinalLabels[i]})'
+                    : 'تذكير وثائقي: ${doc.title}',
+                body: body,
+                scheduledDate: scheduledAt,
+                payload: 'wathaiqi:${doc.id}',
+                sound: wSettings.notificationSound,
+              );
+              scheduledIds.add(notifId.toString());
+            }
+          }
         }
+
+        await prefs.setStringList(_wathaiqiTrackedNotifIdsKey, scheduledIds);
+      } catch (_) {
+        // Ignore notification errors on unsupported platforms
       }
-    } catch (_) {
-      // Ignore notification scheduling errors on unsupported platforms
-    }
+    });
   }
 
-  Future<void> _cancelNotificationsForDoc(String docId) async {
-    try {
-      final service = LocalNotificationService();
-      for (var slot = 1; slot <= 8; slot++) {
-        await service.cancelNotification(_notificationIdFor(docId, slot));
-      }
-    } catch (_) {
-      // Ignore
-    }
+  Future<void> rescheduleAll() async {
+    final docs = state.asData?.value ?? const <WathaiqiDocument>[];
+    await _syncAllWathaiqiNotifications(docs);
   }
 
   @override
   Future<List<WathaiqiDocument>> build() async {
     final user = ref.watch(authProvider).asData?.value;
     if (user == null || !user.isClient) {
+      await _enqueueNotifTask(_cancelAllWathaiqiNotificationsInternal);
       return [];
     }
     final repo = ref.read(wathaiqiRepositoryProvider);
-    final prefs = ref.read(sharedPreferencesProvider);
-    final seededKey = 'wathaiqi_${user.id}_initial_seeded';
-
-    var docs = await repo.getDocumentsByUser(user.id);
-    if (docs.isEmpty && !(prefs.getBool(seededKey) ?? false)) {
-      final samples = createSampleWathaiqiDocuments(user.id);
-      await repo.insertBatch(samples);
-      await prefs.setBool(seededKey, true);
-      docs = await repo.getDocumentsByUser(user.id);
-    }
+    final docs = await repo.getDocumentsByUser(user.id);
     docs.sort((a, b) => a.daysRemaining.compareTo(b.daysRemaining));
-    for (final d in docs) {
-      await _scheduleNotificationsForDoc(d);
-    }
+    await _syncAllWathaiqiNotifications(docs);
     return docs;
   }
 
   Future<void> reload() async {
     final user = ref.read(authProvider).asData?.value;
-    if (user == null) {
+    if (user == null || !user.isClient) {
+      await _enqueueNotifTask(_cancelAllWathaiqiNotificationsInternal);
       state = const AsyncValue.data([]);
       return;
     }
@@ -223,6 +401,7 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
       final repo = ref.read(wathaiqiRepositoryProvider);
       final docs = await repo.getDocumentsByUser(user.id);
       docs.sort((a, b) => a.daysRemaining.compareTo(b.daysRemaining));
+      await _syncAllWathaiqiNotifications(docs);
       return docs;
     });
   }
@@ -235,7 +414,8 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
     String? documentNumber,
     String? issuer,
     required DateTime expiryDate,
-    String reminderTime = '09:00',
+    String reminderTime = 'settings',
+    bool reminderEnabled = true,
     required int reminderDays,
     required double estimatedCost,
     required double latePenalty,
@@ -263,7 +443,9 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
           : documentNumber?.trim(),
       issuer: issuer?.trim().isEmpty == true ? null : issuer?.trim(),
       expiryDate: expiryDate,
-      reminderTime: reminderTime.trim().isEmpty ? '09:00' : reminderTime.trim(),
+      reminderTime:
+          reminderTime.trim().isEmpty ? 'settings' : reminderTime.trim(),
+      reminderEnabled: reminderEnabled,
       reminderDays: reminderDays.clamp(0, 365),
       estimatedCost: estimatedCost < 0 ? 0 : estimatedCost,
       latePenalty: latePenalty < 0 ? 0 : latePenalty,
@@ -277,7 +459,6 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
     );
 
     await ref.read(wathaiqiRepositoryProvider).insertDocument(doc);
-    await _scheduleNotificationsForDoc(doc);
     await reload();
   }
 
@@ -288,14 +469,12 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
       updatedAt: DateTime.now(),
     );
     await ref.read(wathaiqiRepositoryProvider).updateDocument(clean);
-    await _scheduleNotificationsForDoc(clean);
     await reload();
   }
 
   Future<void> deleteDocument(String docId) async {
     final user = ref.read(authProvider).asData?.value;
     if (user == null) return;
-    await _cancelNotificationsForDoc(docId);
     await ref.read(wathaiqiRepositoryProvider).deleteDocument(docId, user.id);
     await reload();
   }
@@ -328,7 +507,6 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
     );
 
     await ref.read(wathaiqiRepositoryProvider).updateDocument(updated);
-    await _scheduleNotificationsForDoc(updated);
     await reload();
   }
 
@@ -378,6 +556,7 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
   Future<void> clearAll() async {
     final user = ref.read(authProvider).asData?.value;
     if (user == null) return;
+    await _enqueueNotifTask(_cancelAllWathaiqiNotificationsInternal);
     await ref.read(wathaiqiRepositoryProvider).deleteAllForUser(user.id);
     await reload();
   }

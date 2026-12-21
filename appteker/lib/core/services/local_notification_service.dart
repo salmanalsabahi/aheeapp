@@ -18,6 +18,33 @@ class LocalNotificationService {
 
   static String getChannelId(String soundId) => '${channelPrefix}_$soundId';
 
+  /// Deterministic 31-bit FNV-1a hash consistent across app restarts.
+  static int stableHash31(String input) {
+    int hash = 0x811c9dc5;
+    for (final codeUnit in input.codeUnits) {
+      hash ^= codeUnit;
+      hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    }
+    return hash & 0x7FFFFFFF;
+  }
+
+  void _navigateFromPayload(GlobalKey<NavigatorState> navigatorKey, String? payload) {
+    if (payload == null || payload.isEmpty) return;
+    if (payload.startsWith('wathaiqi:')) {
+      final docId = payload.substring('wathaiqi:'.length);
+      if (docId.isEmpty) return;
+      navigatorKey.currentState?.pushNamed(
+        AppRoutes.wathaiqiDocumentDetails,
+        arguments: {'documentId': docId},
+      );
+      return;
+    }
+    navigatorKey.currentState?.pushNamed(
+      AppRoutes.treatmentDetails,
+      arguments: {'treatmentId': payload},
+    );
+  }
+
   Future<void> init(GlobalKey<NavigatorState> navigatorKey) async {
     tz.initializeTimeZones();
 
@@ -30,12 +57,7 @@ class LocalNotificationService {
     await flutterLocalNotificationsPlugin.initialize(
       settings: initializationSettings,
       onDidReceiveNotificationResponse: (NotificationResponse response) {
-        if (response.payload != null) {
-          navigatorKey.currentState?.pushNamed(
-            AppRoutes.treatmentDetails,
-            arguments: {'treatmentId': response.payload},
-          );
-        }
+        _navigateFromPayload(navigatorKey, response.payload);
       },
     );
 
@@ -46,10 +68,10 @@ class LocalNotificationService {
       await androidPlugin.requestExactAlarmsPermission();
       await androidPlugin.requestFullScreenIntentPermission();
 
-      // On first run after channel upgrade, cancel all stale notifications
-      // that were scheduled on old channel IDs to prevent duplicates.
+      // Clear any stale/duplicate alarms scheduled by earlier versions
+      // (auto-seeded sample documents, non-deterministic Object.hash IDs, unmasked cancels).
       final prefs = await SharedPreferences.getInstance();
-      const migrationKey = 'notifications_migrated_v5';
+      const migrationKey = 'notifications_migrated_v6';
       if (prefs.getBool(migrationKey) != true) {
         await flutterLocalNotificationsPlugin.cancelAll();
         for (final sound in AppNotificationSounds.sounds) {
@@ -67,12 +89,8 @@ class LocalNotificationService {
 
     final details = await flutterLocalNotificationsPlugin.getNotificationAppLaunchDetails();
     if (details != null && details.didNotificationLaunchApp && details.notificationResponse?.payload != null) {
-      // Delay to ensure navigator is mounted
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        navigatorKey.currentState?.pushNamed(
-          AppRoutes.treatmentDetails,
-          arguments: {'treatmentId': details.notificationResponse!.payload},
-        );
+        _navigateFromPayload(navigatorKey, details.notificationResponse!.payload);
       });
     }
   }
@@ -183,6 +201,11 @@ class LocalNotificationService {
   }
 
   Future<void> cancelNotification(int id) async {
-    await flutterLocalNotificationsPlugin.cancel(id: id);
+    final safeId = id & 0x7FFFFFFF;
+    await flutterLocalNotificationsPlugin.cancel(id: safeId);
+  }
+
+  Future<List<PendingNotificationRequest>> getPendingNotifications() async {
+    return flutterLocalNotificationsPlugin.pendingNotificationRequests();
   }
 }

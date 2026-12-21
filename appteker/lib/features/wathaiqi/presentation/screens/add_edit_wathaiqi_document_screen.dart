@@ -45,6 +45,8 @@ class _AddEditWathaiqiDocumentScreenState
   late WathaiqiRecurrence _recurrence;
   late DateTime _expiryDate;
   late TimeOfDay _reminderTime;
+  late bool _reminderEnabled;
+  late bool _useCustomReminderTime;
   late List<WathaiqiChecklistItem> _checklist;
   bool _useHijriInput = false;
   int _hYear = 1447;
@@ -54,10 +56,13 @@ class _AddEditWathaiqiDocumentScreenState
 
   bool get _isEditing => widget.existingDoc != null;
 
-  TimeOfDay _parseTimeOfDay(String raw) {
+  TimeOfDay _parseTimeOfDay(String raw, WathaiqiSettings settings) {
+    if (raw.trim().isEmpty || raw.trim() == 'settings' || !raw.contains(':')) {
+      return TimeOfDay(hour: settings.alarmHour, minute: settings.alarmMinute);
+    }
     final parts = raw.split(':');
-    final h = parts.isNotEmpty ? (int.tryParse(parts[0]) ?? 9) : 9;
-    final m = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
+    final h = parts.isNotEmpty ? (int.tryParse(parts[0]) ?? settings.alarmHour) : settings.alarmHour;
+    final m = parts.length > 1 ? (int.tryParse(parts[1]) ?? settings.alarmMinute) : settings.alarmMinute;
     return TimeOfDay(hour: h.clamp(0, 23), minute: m.clamp(0, 59));
   }
 
@@ -72,8 +77,7 @@ class _AddEditWathaiqiDocumentScreenState
     super.initState();
     final doc = widget.existingDoc;
     final preset = widget.initialPreset;
-    final defaultReminder =
-        ref.read(wathaiqiSettingsProvider).defaultReminderDays;
+    final wSettings = ref.read(wathaiqiSettingsProvider);
 
     _titleController = TextEditingController(
       text: doc?.title ?? preset?.title ?? '',
@@ -89,7 +93,7 @@ class _AddEditWathaiqiDocumentScreenState
       text: doc?.issuer ?? preset?.issuer ?? '',
     );
     _reminderController = TextEditingController(
-      text: '${doc?.reminderDays ?? preset?.reminderDays ?? defaultReminder}',
+      text: '${doc?.reminderDays ?? preset?.reminderDays ?? wSettings.defaultReminderDays}',
     );
     _costController = TextEditingController(
       text: doc != null
@@ -115,9 +119,13 @@ class _AddEditWathaiqiDocumentScreenState
         doc?.recurrence ?? preset?.recurrence ?? WathaiqiRecurrence.yearly;
     _expiryDate =
         doc?.expiryDate ?? DateTime.now().add(const Duration(days: 30));
-    _reminderTime = _parseTimeOfDay(
-      doc?.reminderTime ?? preset?.reminderTime ?? '09:00',
-    );
+
+    _reminderEnabled = doc?.reminderEnabled ?? true;
+    final rawTime = doc?.reminderTime ?? preset?.reminderTime ?? 'settings';
+    _useCustomReminderTime =
+        rawTime.trim().isNotEmpty && rawTime.trim() != 'settings' && rawTime.contains(':');
+    _reminderTime = _parseTimeOfDay(rawTime, wSettings);
+
     final hParts = gregorianToHijri(_expiryDate);
     _hYear = hParts.year;
     _hMonth = hParts.month;
@@ -156,13 +164,17 @@ class _AddEditWathaiqiDocumentScreenState
   }
 
   void _applyPreset(WathaiqiPreset preset) {
+    final wSettings = ref.read(wathaiqiSettingsProvider);
     setState(() {
       _titleController.text = preset.title;
       _category = preset.category;
       _holderController.text = preset.holder;
       _issuerController.text = preset.issuer;
       _reminderController.text = '${preset.reminderDays}';
-      _reminderTime = _parseTimeOfDay(preset.reminderTime);
+      final hasCustom = preset.reminderTime != 'settings' &&
+          preset.reminderTime.contains(':');
+      _useCustomReminderTime = hasCustom;
+      _reminderTime = _parseTimeOfDay(preset.reminderTime, wSettings);
       _costController.text = '${preset.estimatedCost.round()}';
       _penaltyController.text = '${preset.latePenalty.round()}';
       _urlController.text = preset.renewalUrl ?? '';
@@ -220,7 +232,9 @@ class _AddEditWathaiqiDocumentScreenState
       final reminderDays = int.tryParse(_reminderController.text.trim()) ?? 30;
       final cost = double.tryParse(_costController.text.trim()) ?? 0;
       final penalty = double.tryParse(_penaltyController.text.trim()) ?? 0;
-      final formattedTime = _formatTimeOfDay(_reminderTime);
+      final formattedTime = _useCustomReminderTime
+          ? _formatTimeOfDay(_reminderTime)
+          : 'settings';
       final customLabel = _category == WathaiqiCategory.custom
           ? _customCategoryController.text.trim()
           : '';
@@ -240,6 +254,7 @@ class _AddEditWathaiqiDocumentScreenState
           clearIssuer: _issuerController.text.trim().isEmpty,
           expiryDate: _expiryDate,
           reminderTime: formattedTime,
+          reminderEnabled: _reminderEnabled,
           reminderDays: reminderDays.clamp(0, 365),
           estimatedCost: cost < 0 ? 0 : cost,
           latePenalty: penalty < 0 ? 0 : penalty,
@@ -262,6 +277,7 @@ class _AddEditWathaiqiDocumentScreenState
           issuer: _issuerController.text,
           expiryDate: _expiryDate,
           reminderTime: formattedTime,
+          reminderEnabled: _reminderEnabled,
           reminderDays: reminderDays,
           estimatedCost: cost,
           latePenalty: penalty,
@@ -282,12 +298,12 @@ class _AddEditWathaiqiDocumentScreenState
 
   @override
   Widget build(BuildContext context) {
+    final wSettings = ref.watch(wathaiqiSettingsProvider);
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _isEditing
-              ? 'تعديل التذكير أو الوثيقة'
-              : 'إضافة تذكير عام (وثيقة، موعد، علاج...)',
+          _isEditing ? 'تعديل التذكير / الوثيقة' : 'إضافة وثيقة أو تذكير',
+          overflow: TextOverflow.ellipsis,
         ),
       ),
       body: Form(
@@ -452,16 +468,17 @@ class _AddEditWathaiqiDocumentScreenState
                     SizedBox(
                       width: double.infinity,
                       child: SegmentedButton<bool>(
+                        showSelectedIcon: false,
                         segments: const [
                           ButtonSegment(
                             value: false,
-                            label: Text('التاريخ الميلادي'),
-                            icon: Icon(Icons.calendar_today, size: 16),
+                            label: Text('ميلادي', overflow: TextOverflow.ellipsis),
+                            icon: Icon(Icons.calendar_today, size: 15),
                           ),
                           ButtonSegment(
                             value: true,
-                            label: Text('التاريخ الهجري'),
-                            icon: Icon(Icons.nights_stay_outlined, size: 16),
+                            label: Text('هجري', overflow: TextOverflow.ellipsis),
+                            icon: Icon(Icons.nights_stay_outlined, size: 15),
                           ),
                         ],
                         selected: {_useHijriInput},
@@ -504,7 +521,6 @@ class _AddEditWathaiqiDocumentScreenState
                           Row(
                             children: [
                               Expanded(
-                                flex: 2,
                                 child: DropdownButtonFormField<int>(
                                   key: ValueKey('hday-$_hDay'),
                                   initialValue: _hDay.clamp(1, 30),
@@ -514,7 +530,7 @@ class _AddEditWathaiqiDocumentScreenState
                                     labelText: 'اليوم',
                                     isDense: true,
                                     contentPadding: EdgeInsets.symmetric(
-                                      horizontal: 8,
+                                      horizontal: 10,
                                       vertical: 10,
                                     ),
                                     border: OutlineInputBorder(),
@@ -540,47 +556,8 @@ class _AddEditWathaiqiDocumentScreenState
                                   },
                                 ),
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 8),
                               Expanded(
-                                flex: 4,
-                                child: DropdownButtonFormField<int>(
-                                  key: ValueKey('hmonth-$_hMonth'),
-                                  initialValue: _hMonth.clamp(1, 12),
-                                  isExpanded: true,
-                                  iconSize: 18,
-                                  decoration: const InputDecoration(
-                                    labelText: 'الشهر الهجري',
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 10,
-                                    ),
-                                    border: OutlineInputBorder(),
-                                  ),
-                                  items: List.generate(
-                                    12,
-                                    (i) => DropdownMenuItem(
-                                      value: i + 1,
-                                      child: Text(
-                                        '${i + 1} - ${hijriMonthNames[i]}',
-                                        style: const TextStyle(fontSize: 13),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ),
-                                  onChanged: (m) {
-                                    if (m == null) return;
-                                    setState(() {
-                                      _hMonth = m;
-                                      _expiryDate =
-                                          hijriToGregorian(_hYear, _hMonth, _hDay);
-                                    });
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                flex: 3,
                                 child: DropdownButtonFormField<int>(
                                   key: ValueKey('hyear-$_hYear'),
                                   initialValue: _hYear.clamp(1440, 1475),
@@ -590,7 +567,7 @@ class _AddEditWathaiqiDocumentScreenState
                                     labelText: 'السنة هـ',
                                     isDense: true,
                                     contentPadding: EdgeInsets.symmetric(
-                                      horizontal: 8,
+                                      horizontal: 10,
                                       vertical: 10,
                                     ),
                                     border: OutlineInputBorder(),
@@ -618,6 +595,41 @@ class _AddEditWathaiqiDocumentScreenState
                               ),
                             ],
                           ),
+                          const SizedBox(height: 10),
+                          DropdownButtonFormField<int>(
+                            key: ValueKey('hmonth-$_hMonth'),
+                            initialValue: _hMonth.clamp(1, 12),
+                            isExpanded: true,
+                            iconSize: 18,
+                            decoration: const InputDecoration(
+                              labelText: 'الشهر الهجري',
+                              isDense: true,
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 10,
+                              ),
+                              border: OutlineInputBorder(),
+                            ),
+                            items: List.generate(
+                              12,
+                              (i) => DropdownMenuItem(
+                                value: i + 1,
+                                child: Text(
+                                  '${i + 1} - ${hijriMonthNames[i]}',
+                                  style: const TextStyle(fontSize: 13),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                            onChanged: (m) {
+                              if (m == null) return;
+                              setState(() {
+                                _hMonth = m;
+                                _expiryDate =
+                                    hijriToGregorian(_hYear, _hMonth, _hDay);
+                              });
+                            },
+                          ),
                           const SizedBox(height: 8),
                           Text(
                             'الموافق ميلادياً: ${WathaiqiDocument.formatIsoDate(_expiryDate)}',
@@ -630,27 +642,77 @@ class _AddEditWathaiqiDocumentScreenState
                         ],
                       ),
                     const Divider(height: 16),
-                    ListTile(
+                    SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
-                      leading: const Icon(
-                        Icons.access_time_rounded,
-                        color: wathaiqiPrimaryColor,
+                      secondary: Icon(
+                        _reminderEnabled
+                            ? Icons.notifications_active_outlined
+                            : Icons.notifications_off_outlined,
+                        color: _reminderEnabled
+                            ? wathaiqiPrimaryColor
+                            : Colors.grey,
                       ),
-                      title: Text(
-                        'وقت التذكير بالساعة: ${_reminderTime.format(context)}',
-                        style: const TextStyle(
+                      title: const Text(
+                        'تفعيل التذكير والإشعار لهذه المهمة',
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),
                       ),
-                      subtitle: const Text(
-                        'مفيد جداً لضبط ساعة تناول العلاج أو وقت الموعد بدقة',
-                        style: TextStyle(fontSize: 11.5),
+                      subtitle: Text(
+                        _reminderEnabled
+                            ? 'سيصلك إشعار في الموعد المحدد'
+                            : 'مهمة محفوظة بدون إرسال إشعارات',
+                        style: const TextStyle(fontSize: 11.5),
                       ),
-                      trailing: const Icon(Icons.edit_notifications_outlined),
-                      onTap: _pickReminderTime,
+                      value: _reminderEnabled,
+                      activeThumbColor: wathaiqiPrimaryColor,
+                      onChanged: (v) => setState(() => _reminderEnabled = v),
                     ),
+                    if (_reminderEnabled) ...[
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: const Text(
+                          'وقت مخصص بالساعة لهذه المهمة',
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                        subtitle: Text(
+                          _useCustomReminderTime
+                              ? 'توقيت مخصص: ${_reminderTime.format(context)}'
+                              : 'تلقائي حسب الإعدادات (${wSettings.formattedAlarmTime})',
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        value: _useCustomReminderTime,
+                        activeThumbColor: wathaiqiPrimaryColor,
+                        onChanged: (v) =>
+                            setState(() => _useCustomReminderTime = v),
+                      ),
+                      if (_useCustomReminderTime)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          leading: const Icon(
+                            Icons.access_time_rounded,
+                            color: wathaiqiPrimaryColor,
+                          ),
+                          title: Text(
+                            'وقت التذكير بالساعة: ${_reminderTime.format(context)}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            'مفيد لضبط ساعة تناول العلاج أو الموعد بدقة',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
+                          trailing:
+                              const Icon(Icons.edit_notifications_outlined),
+                          onTap: _pickReminderTime,
+                        ),
+                    ],
                   ],
                 ),
               ),
@@ -687,9 +749,10 @@ class _AddEditWathaiqiDocumentScreenState
                     controller: _reminderController,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                      labelText: 'تذكير (يوم)',
+                      labelText: 'قبل (يوم)',
+                      isDense: true,
                       contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10,
+                        horizontal: 8,
                         vertical: 12,
                       ),
                       border: OutlineInputBorder(),
@@ -703,8 +766,9 @@ class _AddEditWathaiqiDocumentScreenState
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
                       labelText: 'التكلفة',
+                      isDense: true,
                       contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10,
+                        horizontal: 8,
                         vertical: 12,
                       ),
                       border: OutlineInputBorder(),
@@ -717,9 +781,10 @@ class _AddEditWathaiqiDocumentScreenState
                     controller: _penaltyController,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                      labelText: 'غرامة التأخير',
+                      labelText: 'الغرامة',
+                      isDense: true,
                       contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10,
+                        horizontal: 8,
                         vertical: 12,
                       ),
                       border: OutlineInputBorder(),

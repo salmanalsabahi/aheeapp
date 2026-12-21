@@ -9,13 +9,22 @@ import '../providers/settings_provider.dart';
 
 class NotificationSoundPickerSheet extends ConsumerStatefulWidget {
   final String currentSoundId;
+  final ValueChanged<String>? onSoundSelected;
+  final Color accentColor;
 
   const NotificationSoundPickerSheet({
     super.key,
     required this.currentSoundId,
+    this.onSoundSelected,
+    this.accentColor = AppColors.primary,
   });
 
-  static Future<void> show(BuildContext context, String currentSoundId) {
+  static Future<void> show(
+    BuildContext context,
+    String currentSoundId, {
+    ValueChanged<String>? onSoundSelected,
+    Color accentColor = AppColors.primary,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -24,6 +33,8 @@ class NotificationSoundPickerSheet extends ConsumerStatefulWidget {
       ),
       builder: (context) => NotificationSoundPickerSheet(
         currentSoundId: currentSoundId,
+        onSoundSelected: onSoundSelected,
+        accentColor: accentColor,
       ),
     );
   }
@@ -194,9 +205,13 @@ class _NotificationSoundPickerSheetState
                     ),
                     onTap: () {
                       setState(() => _selectedSoundId = sound.id);
-                      ref
-                          .read(settingsProvider.notifier)
-                          .updateNotificationSound(sound.id);
+                      if (widget.onSoundSelected != null) {
+                        widget.onSoundSelected!(sound.id);
+                      } else {
+                        ref
+                            .read(settingsProvider.notifier)
+                            .updateNotificationSound(sound.id);
+                      }
                       _playSound(sound.id);
                     },
                   );

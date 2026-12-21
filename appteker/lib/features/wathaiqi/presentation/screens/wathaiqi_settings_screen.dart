@@ -7,11 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:aheeapp/core/constants/notification_sounds.dart';
 import 'package:aheeapp/core/providers/theme_provider.dart';
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/app_lock_settings_section.dart';
+import 'package:aheeapp/features/settings/presentation/widgets/notification_sound_picker_sheet.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/settings_section_title.dart';
 import 'package:aheeapp/features/wathaiqi/data/hijri_converter.dart';
 import 'package:aheeapp/features/wathaiqi/data/wathaiqi_presets.dart';
@@ -25,8 +27,20 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authProvider).asData?.value;
     final settings = ref.watch(wathaiqiSettingsProvider);
-    final docsCount = ref.watch(wathaiqiDocumentsProvider).asData?.value.length ?? 0;
+    final docs = ref.watch(wathaiqiDocumentsProvider).asData?.value ?? const [];
+    final docsCount = docs.length;
+    final timedDocsCount = docs.where((d) => d.reminderEnabled).length;
     final isDarkMode = ref.watch(themeProvider) == ThemeMode.dark;
+
+    const reminderDayOptions = [0, 1, 2, 3, 5, 7, 14, 21, 30, 45, 60, 90];
+    final safeReminderDays = reminderDayOptions.contains(settings.defaultReminderDays)
+        ? settings.defaultReminderDays
+        : 30;
+
+    const repeatHourOptions = [0, 2, 4, 6, 8, 12];
+    final safeRepeatHours = repeatHourOptions.contains(settings.repeatIntervalHours)
+        ? settings.repeatIntervalHours
+        : 0;
 
     return Scaffold(
       appBar: AppBar(title: const Text('حسابي وإعدادات وثائقي')),
@@ -70,6 +84,7 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,
                               ),
+                              overflow: TextOverflow.ellipsis,
                             ),
                             Text(
                               '${user?.identifier ?? ''} · ${user?.role.arabicTitle ?? ''}',
@@ -77,6 +92,7 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
                                 fontSize: 12,
                                 color: AppColors.textSecondary,
                               ),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         ),
@@ -107,11 +123,159 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
           const Divider(),
           const SizedBox(height: AppSpacing.s16),
 
-          // Display & Reminder Preferences
-          const SettingsSectionTitle('تفضيلات وثائقي'),
+          // Notifications & Timing (matching Doctor Settings layout & precision)
+          const SettingsSectionTitle('التنبيهات وتوقيت التذكير'),
+          const SizedBox(height: AppSpacing.s8),
+          SwitchListTile(
+            secondary: const Icon(
+              Icons.notifications_active_outlined,
+              color: wathaiqiPrimaryColor,
+            ),
+            title: const Text('تفعيل التنبيهات'),
+            subtitle: Text(
+              !settings.notificationsEnabled
+                  ? 'الإشعارات متوقفة — لن يصل أي إشعار'
+                  : timedDocsCount == 0
+                      ? 'لا توجد مهام موقّتة حالياً — لن يتم إرسال أي إشعار'
+                      : 'يرسل تنبيهات لـ $timedDocsCount مهمة/وثيقة موقّتة فقط',
+              style: const TextStyle(fontSize: 12),
+            ),
+            value: settings.notificationsEnabled,
+            activeTrackColor: wathaiqiPrimaryColor.withValues(alpha: 0.3),
+            activeThumbColor: wathaiqiPrimaryColor,
+            onChanged: (val) => ref
+                .read(wathaiqiSettingsProvider.notifier)
+                .setNotificationsEnabled(val),
+          ),
           const SizedBox(height: AppSpacing.s8),
           ListTile(
-            leading: const Icon(Icons.payments_outlined, color: wathaiqiPrimaryColor),
+            title: const Text('التنبيه قبل'),
+            subtitle: const Text('عدد الأيام الافتراضي قبل الموعد للتذكير'),
+            trailing: DropdownButton<int>(
+              value: safeReminderDays,
+              items: reminderDayOptions
+                  .map(
+                    (d) => DropdownMenuItem(
+                      value: d,
+                      child: Text(d == 0 ? 'نفس اليوم' : '$d يوم'),
+                    ),
+                  )
+                  .toList(),
+              onChanged: settings.notificationsEnabled
+                  ? (val) {
+                      if (val != null) {
+                        ref
+                            .read(wathaiqiSettingsProvider.notifier)
+                            .setDefaultReminderDays(val);
+                      }
+                    }
+                  : null,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.s8),
+          ListTile(
+            title: const Text('تكرار التذكير بالساعة'),
+            subtitle: const Text('إعادة التذكير كل عدة ساعات في نفس اليوم'),
+            trailing: DropdownButton<int>(
+              value: safeRepeatHours,
+              items: const [
+                DropdownMenuItem(value: 0, child: Text('مرة واحدة (بدون تكرار)')),
+                DropdownMenuItem(value: 2, child: Text('كل ساعتين')),
+                DropdownMenuItem(value: 4, child: Text('كل 4 ساعات')),
+                DropdownMenuItem(value: 6, child: Text('كل 6 ساعات')),
+                DropdownMenuItem(value: 8, child: Text('كل 8 ساعات')),
+                DropdownMenuItem(value: 12, child: Text('كل 12 ساعة')),
+              ],
+              onChanged: settings.notificationsEnabled
+                  ? (val) {
+                      if (val != null) {
+                        ref
+                            .read(wathaiqiSettingsProvider.notifier)
+                            .setRepeatIntervalHours(val);
+                      }
+                    }
+                  : null,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.s8),
+          ListTile(
+            leading: const Icon(Icons.alarm, color: wathaiqiPrimaryColor),
+            title: const Text('وقت التنبيه الأول'),
+            subtitle: Text(settings.formattedAlarmTime),
+            enabled: settings.notificationsEnabled,
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: settings.notificationsEnabled
+                ? () => _showAlarmTimePicker(
+                      context,
+                      ref,
+                      settings.alarmHour,
+                      settings.alarmMinute,
+                    )
+                : null,
+          ),
+          const SizedBox(height: AppSpacing.s8),
+          ListTile(
+            leading: const Icon(Icons.music_note, color: wathaiqiPrimaryColor),
+            title: const Text('نغمة التنبيه'),
+            subtitle: Text(
+              '${AppNotificationSounds.getById(settings.notificationSound).title} (تخترق الصامت)',
+            ),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            enabled: settings.notificationsEnabled,
+            onTap: settings.notificationsEnabled
+                ? () => NotificationSoundPickerSheet.show(
+                      context,
+                      settings.notificationSound,
+                      accentColor: wathaiqiPrimaryColor,
+                      onSoundSelected: (soundId) {
+                        ref
+                            .read(wathaiqiSettingsProvider.notifier)
+                            .setNotificationSound(soundId);
+                      },
+                    )
+                : null,
+          ),
+          const SizedBox(height: AppSpacing.s12),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.save_outlined),
+              label: const Text('حفظ إعدادات التنبيهات'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: wathaiqiPrimaryColor,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () async {
+                await ref
+                    .read(wathaiqiDocumentsProvider.notifier)
+                    .rescheduleAll();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('✓ تم حفظ إعدادات التنبيهات وتحديث المواعيد'),
+                      backgroundColor: Colors.green,
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                }
+              },
+            ),
+          ),
+
+          const SizedBox(height: AppSpacing.s24),
+          const Divider(),
+          const SizedBox(height: AppSpacing.s16),
+
+          // Display Preferences
+          const SettingsSectionTitle('تفضيلات العرض'),
+          const SizedBox(height: AppSpacing.s8),
+          ListTile(
+            leading:
+                const Icon(Icons.payments_outlined, color: wathaiqiPrimaryColor),
             title: const Text('العملة الأساسية'),
             trailing: DropdownButton<String>(
               value: settings.currency,
@@ -131,26 +295,8 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
             ),
           ),
           ListTile(
-            leading: const Icon(Icons.notifications_outlined,
+            leading: const Icon(Icons.warning_amber_outlined,
                 color: wathaiqiPrimaryColor),
-            title: const Text('التذكير الافتراضي قبل'),
-            trailing: DropdownButton<int>(
-              value: settings.defaultReminderDays,
-              items: const [7, 14, 21, 30, 45, 60, 90]
-                  .map((d) => DropdownMenuItem(value: d, child: Text('$d يوم')))
-                  .toList(),
-              onChanged: (val) {
-                if (val != null) {
-                  ref
-                      .read(wathaiqiSettingsProvider.notifier)
-                      .setDefaultReminderDays(val);
-                }
-              },
-            ),
-          ),
-          ListTile(
-            leading:
-                const Icon(Icons.warning_amber_outlined, color: wathaiqiPrimaryColor),
             title: const Text('عتبة الحالة العاجلة'),
             trailing: DropdownButton<int>(
               value: settings.urgentThresholdDays,
@@ -198,7 +344,8 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
           SettingsSectionTitle('النسخ الاحتياطي والبيانات ($docsCount وثيقة)'),
           const SizedBox(height: AppSpacing.s8),
           ListTile(
-            leading: const Icon(Icons.event_available_outlined, color: wathaiqiPrimaryColor),
+            leading: const Icon(Icons.event_available_outlined,
+                color: wathaiqiPrimaryColor),
             title: const Text('تصدير تذكيرات التقويم (.ics)'),
             subtitle: const Text('مزامنة مواعيد التجديد مع تقويم الهاتف'),
             onTap: () => _exportICS(context, ref),
@@ -247,6 +394,40 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _showAlarmTimePicker(
+    BuildContext context,
+    WidgetRef ref,
+    int currentHour,
+    int currentMinute,
+  ) async {
+    final TimeOfDay? picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: currentHour, minute: currentMinute),
+      helpText: 'اختر وقت التنبيه الأول',
+      confirmText: 'تأكيد',
+      cancelText: 'إلغاء',
+    );
+    if (picked != null) {
+      await ref
+          .read(wathaiqiSettingsProvider.notifier)
+          .setAlarmTime(picked.hour, picked.minute);
+      if (context.mounted) {
+        final period = picked.hour >= 12 ? 'م' : 'ص';
+        final dh = picked.hour == 0
+            ? 12
+            : (picked.hour > 12 ? picked.hour - 12 : picked.hour);
+        final mm = picked.minute.toString().padLeft(2, '0');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✓ وقت التنبيه: $dh:$mm $period'),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _exportICS(BuildContext context, WidgetRef ref) async {
@@ -361,7 +542,7 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
       await ref.read(wathaiqiDocumentsProvider.notifier).clearAll();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم مسح جميع الوثائق.')),
+          const SnackBar(content: Text('تم مسح جميع الوثائق وإلغاء التنبيهات.')),
         );
       }
     }

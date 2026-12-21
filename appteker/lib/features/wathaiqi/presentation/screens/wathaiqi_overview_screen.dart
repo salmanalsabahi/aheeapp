@@ -140,7 +140,7 @@ class _WathaiqiOverviewScreenState
       ),
       builder: (ctx) {
         return SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(18),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -149,11 +149,13 @@ class _WathaiqiOverviewScreenState
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'إضافة سريعة بضغطة واحدة (قوالب جاهزة)',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
+                    const Expanded(
+                      child: Text(
+                        'إضافة سريعة بضغطة واحدة (قوالب جاهزة)',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
                       ),
                     ),
                     IconButton(
@@ -237,12 +239,16 @@ class _WathaiqiOverviewScreenState
           children: [
             Text(
               'أهلاً ${user?.fullName ?? 'بك'} في وثائقي',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
             ),
             const Text(
               'ملخص حالة الوثائق والمواعيد العاجلة وحاسبة الادخار',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
             ),
           ],
@@ -714,23 +720,27 @@ class _WathaiqiOverviewScreenState
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Row(
-                              children: [
-                                Icon(
-                                  Icons.lightbulb_outline_rounded,
-                                  color: wathaiqiPrimaryColor,
-                                  size: 18,
-                                ),
-                                SizedBox(width: 6),
-                                Text(
-                                  'كيف تستخدم «وثائقي» في 3 خطوات؟',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13.5,
+                            const Expanded(
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.lightbulb_outline_rounded,
                                     color: wathaiqiPrimaryColor,
+                                    size: 18,
                                   ),
-                                ),
-                              ],
+                                  SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      'كيف تستخدم «وثائقي» في 3 خطوات؟',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13.5,
+                                        color: wathaiqiPrimaryColor,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                             InkWell(
                               onTap: () =>
@@ -920,7 +930,7 @@ class _EmptyOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -1143,7 +1153,7 @@ class _ClearActionDocumentCard extends StatelessWidget {
                         Text(
                           '${doc.holder} · ${doc.categoryDisplayLabel}'
                           '${doc.issuer != null && doc.issuer!.isNotEmpty ? ' · ${doc.issuer}' : ''}'
-                          '${doc.reminderTime.isNotEmpty ? ' · الساعة ${doc.reminderTime}' : ''}',
+                          '${!doc.reminderEnabled ? ' · بدون تنبيه' : doc.hasCustomReminderTime ? ' · الساعة ${doc.reminderTime}' : ''}',
                           style: const TextStyle(
                             fontSize: 11.5,
                             color: AppColors.textSecondary,
@@ -1215,6 +1225,8 @@ class _ClearActionDocumentCard extends StatelessWidget {
                       icon: const Icon(Icons.autorenew_rounded, size: 16),
                       label: const Text(
                         'تجديد الآن',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -1239,6 +1251,8 @@ class _ClearActionDocumentCard extends StatelessWidget {
                       icon: const Icon(Icons.checklist_rtl_rounded, size: 16),
                       label: const Text(
                         'التفاصيل والخطوات',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,

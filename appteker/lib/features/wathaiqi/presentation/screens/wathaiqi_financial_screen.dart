@@ -157,6 +157,7 @@ class _WathaiqiFinancialScreenState
                   const SizedBox(width: 8),
                   Expanded(
                     child: SegmentedButton<double>(
+                      showSelectedIcon: false,
                       segments: const [
                         ButtonSegment(value: 0.0, label: Text('0%')),
                         ButtonSegment(value: 0.10, label: Text('10%')),
@@ -385,10 +386,14 @@ class _WathaiqiFinancialScreenState
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              entry.key.arabicLabel,
-                              style: const TextStyle(fontSize: 13),
+                            Expanded(
+                              child: Text(
+                                entry.key.arabicLabel,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13),
+                              ),
                             ),
+                            const SizedBox(width: 8),
                             Text(
                               '${formatWathaiqiCurrency(entry.value, settings.currency)} (${(pct * 100).round()}%)',
                               style: const TextStyle(
@@ -479,6 +484,7 @@ class _WathaiqiFinancialScreenState
                           style: const TextStyle(fontSize: 11),
                         ),
                         trailing: Column(
+                          mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
