@@ -14,9 +14,11 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return AuthRepository(db);
 });
 
-final hasCustomAuthAccountsProvider = FutureProvider<bool>((ref) async {
+final hasRegisteredAccountsProvider = FutureProvider<bool>((ref) async {
   ref.watch(authProvider);
-  return ref.read(authRepositoryProvider).hasCustomPasswordAccounts();
+  final count =
+      await ref.read(authRepositoryProvider).getRegisteredAccountsCount();
+  return count > 0;
 });
 
 final authProvider = AsyncNotifierProvider<AuthNotifier, AppUser?>(() {
@@ -102,23 +104,6 @@ class AuthNotifier extends AsyncNotifier<AppUser?> {
       updatedAt: DateTime.now(),
     );
     state = AsyncValue.data(updated);
-  }
-
-  Future<AppUser> quickSwitchToRole(UserRole role) async {
-    final repo = ref.read(authRepositoryProvider);
-    final user = await repo.getOrCreateQuickRoleUser(role);
-
-    final prefs = ref.read(sharedPreferencesProvider);
-    await prefs.setString(_currentUserIdPrefKey, user.id);
-
-    if (user.isDoctor) {
-      await ref.read(settingsProvider.notifier).updateDoctorName(user.fullName);
-    }
-
-    ref.read(mainLayoutTabProvider.notifier).setTab(0);
-    ref.read(appLockStateProvider.notifier).unlock();
-    state = AsyncValue.data(user);
-    return user;
   }
 
   Future<void> logout() async {
