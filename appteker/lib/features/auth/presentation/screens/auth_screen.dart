@@ -3,11 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
+import 'package:aheeapp/core/workspaces/workspace_registry.dart';
 import 'package:aheeapp/features/auth/data/repositories/auth_repository.dart';
 import 'package:aheeapp/features/auth/domain/entities/app_user.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
-
-const Color _wathaiqiEmerald = Color(0xFF0F5132);
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key});
@@ -25,7 +24,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _confirmPasswordController = TextEditingController();
 
   bool? _isRegisterModeOverride;
-  UserRole _selectedRole = UserRole.client;
+  AppWorkspace _selectedWorkspace = AppWorkspace.documents;
   bool _obscurePassword = true;
   bool _isSubmitting = false;
   String? _errorMessage;
@@ -40,10 +39,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     super.dispose();
   }
 
-  Color _activeAccentFor(bool isRegisterMode) =>
-      isRegisterMode && _selectedRole == UserRole.client
-          ? _wathaiqiEmerald
-          : AppColors.primary;
+  Color _activeAccentFor(bool isRegisterMode) => isRegisterMode
+      ? WorkspaceRegistry.of(_selectedWorkspace).accentColor
+      : AppColors.primary;
 
   Future<void> _submit(bool isRegisterMode) async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
@@ -60,7 +58,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           identifier: _identifierController.text,
           phone: _phoneController.text,
           password: _passwordController.text,
-          role: _selectedRole,
+          role: _selectedWorkspace == AppWorkspace.doctor
+              ? UserRole.doctor
+              : UserRole.client,
+          initialWorkspace: _selectedWorkspace,
         );
       } else {
         await notifier.login(
@@ -132,7 +133,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   const SizedBox(height: 6),
                   Text(
                     isRegisterMode
-                        ? 'اختر نوع الحساب وأدخل بياناتك لبدء استخدام التطبيق.'
+                        ? 'حساب واحد يفتح كل المساحات: اختر نقطة البداية، ويمكنك التبديل في أي وقت من رأس التطبيق.'
                         : 'أدخل اسم المستخدم أو البريد الإلكتروني وكلمة المرور لفتح حسابك.',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
@@ -192,37 +193,61 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
                           if (isRegisterMode) ...[
                             Text(
-                              'اختر نوع الحساب:',
+                              'نقطة البداية عند الدخول (ويمكنك التبديل بينها دائماً):',
                               style: theme.textTheme.titleSmall?.copyWith(
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
                             const SizedBox(height: AppSpacing.s8),
                             Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Expanded(
-                                  child: _RoleSelectorCard(
-                                    title: 'حساب وثائقي',
-                                    subtitle: 'لمتابعة الوثائق والالتزامات',
-                                    icon: Icons.folder_shared_outlined,
-                                    color: _wathaiqiEmerald,
-                                    selected: _selectedRole == UserRole.client,
-                                    onTap: () => setState(
-                                        () => _selectedRole = UserRole.client),
+                                for (int i = 0; i < 2; i++) ...[
+                                  if (i > 0) const SizedBox(width: AppSpacing.s8),
+                                  Expanded(
+                                    child: _RoleSelectorCard(
+                                      title: WorkspaceRegistry.all[i].shortTitle,
+                                      subtitle:
+                                          WorkspaceRegistry.all[i].subtitle,
+                                      icon: WorkspaceRegistry.all[i].icon,
+                                      color:
+                                          WorkspaceRegistry.all[i].accentColor,
+                                      selected: _selectedWorkspace ==
+                                          WorkspaceRegistry.all[i].workspace,
+                                      onTap: () => setState(
+                                        () => _selectedWorkspace =
+                                            WorkspaceRegistry.all[i].workspace,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: AppSpacing.s12),
-                                Expanded(
-                                  child: _RoleSelectorCard(
-                                    title: 'حساب طبيب',
-                                    subtitle: 'لإدارة المرضى والعيادة',
-                                    icon: Icons.local_hospital_outlined,
-                                    color: AppColors.primary,
-                                    selected: _selectedRole == UserRole.doctor,
-                                    onTap: () => setState(
-                                        () => _selectedRole = UserRole.doctor),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.s8),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                for (int i = 2;
+                                    i < WorkspaceRegistry.all.length;
+                                    i++) ...[
+                                  if (i > 2) const SizedBox(width: AppSpacing.s8),
+                                  Expanded(
+                                    child: _RoleSelectorCard(
+                                      title: WorkspaceRegistry.all[i].shortTitle,
+                                      subtitle:
+                                          WorkspaceRegistry.all[i].subtitle,
+                                      icon: WorkspaceRegistry.all[i].icon,
+                                      color:
+                                          WorkspaceRegistry.all[i].accentColor,
+                                      selected: _selectedWorkspace ==
+                                          WorkspaceRegistry.all[i].workspace,
+                                      onTap: () => setState(
+                                        () => _selectedWorkspace =
+                                            WorkspaceRegistry.all[i].workspace,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                             const SizedBox(height: AppSpacing.s16),
@@ -238,8 +263,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                     controller: _fullNameController,
                                     textInputAction: TextInputAction.next,
                                     decoration: InputDecoration(
-                                      labelText: _selectedRole == UserRole.doctor
-                                          ? 'اسم الطبيب أو العيادة'
+                                      labelText: _selectedWorkspace ==
+                                              AppWorkspace.doctor
+                                          ? 'اسم الطبيب أو صاحب الحساب'
                                           : 'الاسم الكامل',
                                       prefixIcon:
                                           const Icon(Icons.person_outline),
@@ -368,9 +394,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                   ),
                                   child: Text(
                                     isRegisterMode
-                                        ? (_selectedRole == UserRole.client
-                                            ? 'إنشاء حساب وثائقي والدخول'
-                                            : 'إنشاء حساب طبيب والدخول')
+                                        ? 'إنشاء الحساب والدخول'
                                         : 'تسجيل الدخول',
                                     style: const TextStyle(
                                       fontSize: 14,
@@ -528,6 +552,8 @@ class _RoleSelectorCard extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 11,
                 color: AppColors.textSecondary,

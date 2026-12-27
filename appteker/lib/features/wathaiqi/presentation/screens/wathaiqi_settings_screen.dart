@@ -87,7 +87,7 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
                               overflow: TextOverflow.ellipsis,
                             ),
                             Text(
-                              '${user?.identifier ?? ''} · ${user?.role.arabicTitle ?? ''}',
+                              '${user?.identifier ?? ''} · حساب موحّد متعدد المساحات',
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: AppColors.textSecondary,

@@ -379,7 +379,7 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
   @override
   Future<List<WathaiqiDocument>> build() async {
     final user = ref.watch(authProvider).asData?.value;
-    if (user == null || !user.isClient) {
+    if (user == null) {
       await _enqueueNotifTask(_cancelAllWathaiqiNotificationsInternal);
       return [];
     }
@@ -392,7 +392,7 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
 
   Future<void> reload() async {
     final user = ref.read(authProvider).asData?.value;
-    if (user == null || !user.isClient) {
+    if (user == null) {
       await _enqueueNotifTask(_cancelAllWathaiqiNotificationsInternal);
       state = const AsyncValue.data([]);
       return;

@@ -1,0 +1,305 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:aheeapp/core/providers/app_lock_state_provider.dart';
+import 'package:aheeapp/core/providers/service_providers.dart';
+import 'package:aheeapp/core/theme/app_colors.dart';
+import 'package:aheeapp/core/workspaces/workspace_provider.dart';
+import 'package:aheeapp/core/workspaces/workspace_registry.dart';
+import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
+import 'package:aheeapp/features/main_layout/presentation/screens/main_layout_screen.dart';
+import 'package:aheeapp/features/pharmacist/presentation/screens/pharmacist_workspace_screen.dart';
+import 'package:aheeapp/features/time_management/presentation/screens/time_management_workspace_screen.dart';
+import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_main_layout_screen.dart';
+
+/// Unified shell for a single signed-in account, rendering the persistent
+/// header workspace-switcher menu at the top of the app across all modes.
+class WorkspaceShellScreen extends ConsumerWidget {
+  const WorkspaceShellScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activeWorkspace = ref.watch(activeWorkspaceProvider);
+    final descriptor = WorkspaceRegistry.of(activeWorkspace);
+    final user = ref.watch(authProvider).asData?.value;
+    final lockService = ref.watch(appLockServiceProvider);
+    final canQuickLock =
+        lockService.isLockEnabled() && lockService.isPinSet();
+    final theme = Theme.of(context);
+
+    final Widget activeBody = switch (activeWorkspace) {
+      AppWorkspace.documents => const WathaiqiMainLayoutScreen(),
+      AppWorkspace.doctor => const MainLayoutScreen(),
+      AppWorkspace.timeManagement => const TimeManagementWorkspaceScreen(),
+      AppWorkspace.pharmacist => const PharmacistWorkspaceScreen(),
+    };
+
+    return Scaffold(
+      body: Column(
+        children: [
+          // Persistent App Header with Workspace Switcher Menu
+          Material(
+            color: theme.scaffoldBackgroundColor,
+            child: SafeArea(
+              bottom: false,
+              child: Container(
+                height: 54,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: Colors.grey.withValues(alpha: 0.18),
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    // Header Switcher Menu Trigger
+                    PopupMenuButton<AppWorkspace>(
+                      tooltip: 'تبديل مساحة العمل',
+                      offset: const Offset(0, 44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      onSelected: (selected) {
+                        ref
+                            .read(activeWorkspaceProvider.notifier)
+                            .setWorkspace(selected);
+                      },
+                      itemBuilder: (ctx) => [
+                        ...WorkspaceRegistry.all.map((item) {
+                          final isSelected = item.workspace == activeWorkspace;
+                          return PopupMenuItem<AppWorkspace>(
+                            value: item.workspace,
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: item.accentColor
+                                        .withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: Icon(
+                                    item.icon,
+                                    color: item.accentColor,
+                                    size: 18,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        item.title,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13.5,
+                                          color: isSelected
+                                              ? item.accentColor
+                                              : null,
+                                        ),
+                                      ),
+                                      Text(
+                                        item.subtitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (isSelected)
+                                  Icon(
+                                    Icons.check_circle_rounded,
+                                    color: item.accentColor,
+                                    size: 18,
+                                  ),
+                              ],
+                            ),
+                          );
+                        }),
+                        const PopupMenuDivider(),
+                        const PopupMenuItem<AppWorkspace>(
+                          enabled: false,
+                          height: 34,
+                          child: Text(
+                            'حساب واحد · قابل لإضافة أي تخصصات أخرى لاحقاً',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: descriptor.accentColor.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color:
+                                descriptor.accentColor.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              descriptor.icon,
+                              size: 18,
+                              color: descriptor.accentColor,
+                            ),
+                            const SizedBox(width: 7),
+                            Text(
+                              descriptor.title,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: descriptor.accentColor,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 18,
+                              color: descriptor.accentColor,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    const Spacer(),
+
+                    // Signed-in User Name + Account Actions Menu
+                    if (user != null)
+                      PopupMenuButton<String>(
+                        tooltip: 'الحساب',
+                        offset: const Offset(0, 42),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        onSelected: (action) async {
+                          if (action == 'lock') {
+                            ref
+                                .read(appLockStateProvider.notifier)
+                                .lockImmediately();
+                          } else if (action == 'logout') {
+                            await ref.read(authProvider.notifier).logout();
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          PopupMenuItem<String>(
+                            enabled: false,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  user.fullName,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                Text(
+                                  user.identifier,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuDivider(),
+                          if (canQuickLock)
+                            const PopupMenuItem<String>(
+                              value: 'lock',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.lock_outline, size: 18),
+                                  SizedBox(width: 8),
+                                  Text('قفل التطبيق الآن'),
+                                ],
+                              ),
+                            ),
+                          const PopupMenuItem<String>(
+                            value: 'logout',
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.logout,
+                                  size: 18,
+                                  color: AppColors.statusExpired,
+                                ),
+                                SizedBox(width: 8),
+                                Text(
+                                  'تسجيل الخروج',
+                                  style: TextStyle(
+                                    color: AppColors.statusExpired,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 110),
+                              child: Text(
+                                user.fullName,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            CircleAvatar(
+                              radius: 14,
+                              backgroundColor: descriptor.accentColor
+                                  .withValues(alpha: 0.14),
+                              child: Icon(
+                                Icons.person_outline,
+                                size: 16,
+                                color: descriptor.accentColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // Active Workspace Content (with top padding removed since header already handles SafeArea)
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: activeBody,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

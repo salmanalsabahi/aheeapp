@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aheeapp/core/providers/app_lock_state_provider.dart';
 import 'package:aheeapp/core/providers/database_provider.dart';
+import 'package:aheeapp/core/workspaces/workspace_provider.dart';
+import 'package:aheeapp/core/workspaces/workspace_registry.dart';
 import 'package:aheeapp/features/auth/data/repositories/auth_repository.dart';
 import 'package:aheeapp/features/auth/domain/entities/app_user.dart';
 import 'package:aheeapp/features/main_layout/presentation/screens/main_layout_screen.dart';
@@ -47,27 +49,33 @@ class AuthNotifier extends AsyncNotifier<AppUser?> {
     required String identifier,
     String? phone,
     required String password,
-    required UserRole role,
+    UserRole role = UserRole.client,
+    AppWorkspace initialWorkspace = AppWorkspace.documents,
   }) async {
     final repo = ref.read(authRepositoryProvider);
+    final effectiveRole = initialWorkspace == AppWorkspace.doctor
+        ? UserRole.doctor
+        : role;
     final user = await repo.registerAccount(
       fullName: fullName,
       identifier: identifier,
       phone: phone,
       password: password,
-      role: role,
+      role: effectiveRole,
     );
 
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.setString(_currentUserIdPrefKey, user.id);
+    await prefs.setString('active_workspace_v1_${user.id}', initialWorkspace.id);
 
-    if (user.isDoctor) {
+    if (user.isDoctor || initialWorkspace == AppWorkspace.doctor) {
       await ref.read(settingsProvider.notifier).updateDoctorName(user.fullName);
     }
 
     ref.read(mainLayoutTabProvider.notifier).setTab(0);
     ref.read(appLockStateProvider.notifier).unlock();
     state = AsyncValue.data(user);
+    await ref.read(activeWorkspaceProvider.notifier).setWorkspace(initialWorkspace);
     return user;
   }
 
