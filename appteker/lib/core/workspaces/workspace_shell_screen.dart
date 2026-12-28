@@ -15,6 +15,7 @@ import 'package:aheeapp/core/workspaces/workspace_provider.dart';
 import 'package:aheeapp/core/workspaces/workspace_registry.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import 'package:aheeapp/features/main_layout/presentation/screens/main_layout_screen.dart';
+import 'package:aheeapp/features/merchant/presentation/screens/merchant_workspace_screen.dart';
 import 'package:aheeapp/features/pharmacist/presentation/screens/pharmacist_workspace_screen.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/backup_settings_section.dart';
 import 'package:aheeapp/features/time_management/presentation/screens/time_management_workspace_screen.dart';
@@ -39,6 +40,10 @@ class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
       ref
           .read(activeWorkspaceProvider.notifier)
           .setWorkspace(AppWorkspace.timeManagement);
+    } else if (payload.startsWith('merchant_')) {
+      ref
+          .read(activeWorkspaceProvider.notifier)
+          .setWorkspace(AppWorkspace.merchant);
     }
   }
 
@@ -85,6 +90,7 @@ class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
       AppWorkspace.doctor => const MainLayoutScreen(),
       AppWorkspace.timeManagement => const TimeManagementWorkspaceScreen(),
       AppWorkspace.pharmacist => const PharmacistWorkspaceScreen(),
+      AppWorkspace.merchant => const MerchantWorkspaceScreen(),
     };
 
     return Scaffold(

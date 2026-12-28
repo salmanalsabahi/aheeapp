@@ -5,13 +5,15 @@ enum AppWorkspace {
   documents,
   doctor,
   timeManagement,
-  pharmacist;
+  pharmacist,
+  merchant;
 
   String get id => switch (this) {
         AppWorkspace.documents => 'documents',
         AppWorkspace.doctor => 'doctor',
         AppWorkspace.timeManagement => 'time_management',
         AppWorkspace.pharmacist => 'pharmacist',
+        AppWorkspace.merchant => 'merchant',
       };
 
   static AppWorkspace fromId(String? raw) {
@@ -19,6 +21,7 @@ enum AppWorkspace {
       'doctor' => AppWorkspace.doctor,
       'time_management' => AppWorkspace.timeManagement,
       'pharmacist' => AppWorkspace.pharmacist,
+      'merchant' => AppWorkspace.merchant,
       _ => AppWorkspace.documents,
     };
   }
@@ -77,6 +80,14 @@ class WorkspaceRegistry {
       subtitle: 'المخزون، الصرف، وجرد مندوب التوزيع للصيدليات',
       icon: Icons.medication_rounded,
       accentColor: Color(0xFF0D9488),
+    ),
+    WorkspaceDescriptor(
+      workspace: AppWorkspace.merchant,
+      title: 'التاجر والمبيعات',
+      shortTitle: 'التاجر',
+      subtitle: 'الفواتير، المخزون، دفتر الديون (لنا/علينا)، والأرباح',
+      icon: Icons.storefront_rounded,
+      accentColor: Color(0xFFD97706),
     ),
   ];
 

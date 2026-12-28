@@ -215,6 +215,7 @@ class AppDatabase {
     ''');
 
     await _createRepDropsTable(db);
+    await _createMerchantTables(db);
 
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_pharmacy_drugs_user_exp ON ${DatabaseConstants.tablePharmacyDrugs}(${DatabaseConstants.colUserId}, ${DatabaseConstants.colExpiryDate})',
@@ -227,6 +228,91 @@ class AppDatabase {
     );
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_time_focus_user_date ON ${DatabaseConstants.tableTimeFocusStats}(${DatabaseConstants.colUserId}, ${DatabaseConstants.colStatsDate})',
+    );
+  }
+
+  Future<void> _createMerchantTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseConstants.tableMerchantProducts} (
+        ${DatabaseConstants.colId} TEXT PRIMARY KEY,
+        ${DatabaseConstants.colUserId} TEXT NOT NULL,
+        ${DatabaseConstants.colName} TEXT NOT NULL,
+        ${DatabaseConstants.colCategory} TEXT NOT NULL DEFAULT 'عام',
+        ${DatabaseConstants.colUnit} TEXT NOT NULL DEFAULT 'حبة',
+        ${DatabaseConstants.colCostPrice} REAL NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colSellPrice} REAL NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colWholesalePrice} REAL NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colStockQty} INTEGER NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colMinStockAlert} INTEGER NOT NULL DEFAULT 5,
+        ${DatabaseConstants.colSupplierName} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colNotes} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colCreatedAt} TEXT NOT NULL,
+        ${DatabaseConstants.colUpdatedAt} TEXT NOT NULL,
+        FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseConstants.tableMerchantParties} (
+        ${DatabaseConstants.colId} TEXT PRIMARY KEY,
+        ${DatabaseConstants.colUserId} TEXT NOT NULL,
+        ${DatabaseConstants.colName} TEXT NOT NULL,
+        ${DatabaseConstants.colPhone} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colPartyType} TEXT NOT NULL DEFAULT 'customer',
+        ${DatabaseConstants.colBalance} REAL NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colDueDate} TEXT,
+        ${DatabaseConstants.colNotes} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colCreatedAt} TEXT NOT NULL,
+        ${DatabaseConstants.colUpdatedAt} TEXT NOT NULL,
+        FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseConstants.tableMerchantInvoices} (
+        ${DatabaseConstants.colId} TEXT PRIMARY KEY,
+        ${DatabaseConstants.colUserId} TEXT NOT NULL,
+        ${DatabaseConstants.colInvoiceType} TEXT NOT NULL DEFAULT 'sale',
+        ${DatabaseConstants.colPaymentType} TEXT NOT NULL DEFAULT 'cash',
+        ${DatabaseConstants.colPartyId} TEXT,
+        ${DatabaseConstants.colPartyName} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colItemsJson} TEXT NOT NULL DEFAULT '[]',
+        ${DatabaseConstants.colTotalAmount} REAL NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colTotalCost} REAL NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colPaidAmount} REAL NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colRemainingAmount} REAL NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colProfitAmount} REAL NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colNotes} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colCreatedAt} TEXT NOT NULL,
+        FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseConstants.tableMerchantExpenses} (
+        ${DatabaseConstants.colId} TEXT PRIMARY KEY,
+        ${DatabaseConstants.colUserId} TEXT NOT NULL,
+        ${DatabaseConstants.colTitle} TEXT NOT NULL,
+        ${DatabaseConstants.colCategory} TEXT NOT NULL DEFAULT 'عام',
+        ${DatabaseConstants.colAmount} REAL NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colNotes} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colSpentAt} TEXT NOT NULL,
+        ${DatabaseConstants.colCreatedAt} TEXT NOT NULL,
+        FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_merchant_products_user ON ${DatabaseConstants.tableMerchantProducts}(${DatabaseConstants.colUserId}, ${DatabaseConstants.colStockQty})',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_merchant_parties_user ON ${DatabaseConstants.tableMerchantParties}(${DatabaseConstants.colUserId}, ${DatabaseConstants.colPartyType})',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_merchant_invoices_user_date ON ${DatabaseConstants.tableMerchantInvoices}(${DatabaseConstants.colUserId}, ${DatabaseConstants.colCreatedAt})',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_merchant_expenses_user_date ON ${DatabaseConstants.tableMerchantExpenses}(${DatabaseConstants.colUserId}, ${DatabaseConstants.colSpentAt})',
     );
   }
 
@@ -280,6 +366,9 @@ class AppDatabase {
     }
     if (oldVersion < 7) {
       await _createWorkspaceTables(db);
+    }
+    if (oldVersion < 8) {
+      await _createMerchantTables(db);
     }
   }
 

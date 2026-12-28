@@ -9,6 +9,9 @@ import 'package:aheeapp/core/workspaces/workspace_provider.dart';
 import 'package:aheeapp/core/workspaces/workspace_registry.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import 'package:aheeapp/features/dashboard/presentation/providers/dashboard_provider.dart';
+import 'package:aheeapp/features/merchant/domain/entities/merchant_models.dart';
+import 'package:aheeapp/features/merchant/presentation/providers/merchant_provider.dart';
+import 'package:aheeapp/features/merchant/presentation/providers/merchant_settings_provider.dart';
 import 'package:aheeapp/features/pharmacist/domain/entities/pharmacy_models.dart';
 import 'package:aheeapp/features/pharmacist/presentation/providers/pharmacist_provider.dart';
 import 'package:aheeapp/features/pharmacist/presentation/providers/pharmacist_settings_provider.dart';
@@ -57,6 +60,7 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
     required List<Map<String, dynamic>> pendingTasks,
     required List<Map<String, dynamic>> clinicAlerts,
     required List<Map<String, dynamic>> pharmacyAlerts,
+    required List<Map<String, dynamic>> merchantAlerts,
   }) async {
     if (_aiBusy) return;
     setState(() {
@@ -71,6 +75,7 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
                 pendingTasks: pendingTasks,
                 clinicAlerts: clinicAlerts,
                 pharmacyAlerts: pharmacyAlerts,
+                merchantAlerts: merchantAlerts,
               );
       if (mounted) {
         setState(() => _aiBrief = result);
@@ -118,6 +123,10 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
         ? ref.watch(pharmacistWorkspaceProvider).asData?.value
         : null;
     final pSettings = ref.watch(pharmacistSettingsProvider);
+    final merchantData = includes(AppWorkspace.merchant)
+        ? ref.watch(merchantWorkspaceProvider).asData?.value
+        : null;
+    final mSettings = ref.watch(merchantSettingsProvider);
     final timeData = includes(AppWorkspace.timeManagement)
         ? ref.watch(timeManagementWorkspaceProvider).asData?.value
         : null;
@@ -167,6 +176,19 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
             .toList()
         : const <RepStockDrop>[];
 
+    final merchantLowStock = includes(AppWorkspace.merchant) &&
+            merchantData != null
+        ? merchantData.products.where((p) => p.isLowStock).toList()
+        : const <MerchantProduct>[];
+
+    final merchantDueParties = includes(AppWorkspace.merchant) &&
+            merchantData != null
+        ? merchantData.parties
+            .where((p) =>
+                p.balance > 0 && p.isDueSoon(mSettings.debtReminderDays))
+            .toList()
+        : const <MerchantParty>[];
+
     final docsPayload = urgentDocs
         .take(10)
         .map((d) => {
@@ -206,11 +228,27 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
           }),
     ];
 
+    final merchantPayload = [
+      ...merchantLowStock.take(5).map((p) => {
+            'type': 'low_stock',
+            'name': p.name,
+            'stockQty': p.stockQty,
+          }),
+      ...merchantDueParties.take(5).map((p) => {
+            'type': p.partyType.id,
+            'name': p.name,
+            'balance': p.balance,
+            'daysRemaining': p.dueDaysRemaining,
+          }),
+    ];
+
     final totalUrgentCount = urgentDocs.length +
         pendingTasks.length +
         clinicEndingTreatments.length +
         pharmacyUrgentDrugs.length +
-        urgentRepDrops.length;
+        urgentRepDrops.length +
+        merchantLowStock.length +
+        merchantDueParties.length;
 
     final firstName =
         (user?.fullName ?? 'بك').trim().split(RegExp(r'\s+')).first;
@@ -317,6 +355,7 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
                               pendingTasks: tasksPayload,
                               clinicAlerts: clinicPayload,
                               pharmacyAlerts: pharmacyPayload,
+                              merchantAlerts: merchantPayload,
                             ),
                     style: FilledButton.styleFrom(
                       backgroundColor: accentColor,
@@ -545,6 +584,45 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
                     ],
                     emptyText: 'المخزون وتواريخ الصلاحية وحسابات التوزيع بحالة ممتازة.',
                     onOpen: () => _jumpToWorkspace(AppWorkspace.pharmacist),
+                  ),
+
+                if (includes(AppWorkspace.merchant))
+                  _BriefWorkspaceCard(
+                    title: 'التاجر والمبيعات',
+                    icon: Icons.storefront_rounded,
+                    accentColor: merchantAccent,
+                    badge: (merchantLowStock.isEmpty && merchantDueParties.isEmpty)
+                        ? 'مبيعات اليوم: ${(merchantData?.todaySalesTotal ?? 0).toStringAsFixed(0)} ${mSettings.currencySymbol}'
+                        : '${merchantLowStock.length + merchantDueParties.length} تنبيه مخزون / ديون',
+                    items: [
+                      ...merchantDueParties
+                          .take(activeScope != null ? 5 : 2)
+                          .map((p) {
+                        final cur = mSettings.currencySymbol;
+                        final dir = p.partyType == MerchantPartyType.customer
+                            ? 'لنا عند ${p.name}'
+                            : 'علينا لـ ${p.name}';
+                        final d = p.dueDaysRemaining;
+                        final when = d == null
+                            ? ''
+                            : d < 0
+                                ? ' (متأخر ${-d}ي)'
+                                : d == 0
+                                    ? ' (مستحق اليوم)'
+                                    : ' (بعد ${d}ي)';
+                        return '$dir: ${p.balance.toStringAsFixed(0)} $cur$when';
+                      }),
+                      ...merchantLowStock
+                          .take(activeScope != null ? 5 : 2)
+                          .map(
+                            (p) => p.isOutOfStock
+                                ? '${p.name} — نفد من المخزون'
+                                : '${p.name} — مخزون منخفض (${p.stockQty} ${p.unit})',
+                          ),
+                    ],
+                    emptyText:
+                        'المخزون والديون مستقرة اليوم · مبيعات اليوم: ${(merchantData?.todaySalesTotal ?? 0).toStringAsFixed(0)} ${mSettings.currencySymbol}.',
+                    onOpen: () => _jumpToWorkspace(AppWorkspace.merchant),
                   ),
 
                 if (includes(AppWorkspace.timeManagement))

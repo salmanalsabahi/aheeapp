@@ -5,6 +5,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../data/models/backup_snapshot.dart';
+import '../../features/merchant/data/repositories/merchant_repository.dart';
+import '../../features/merchant/domain/entities/merchant_models.dart';
 import '../../features/patients/domain/entities/patient.dart';
 import '../../features/patients/domain/repositories/patient_repository.dart';
 import '../../features/pharmacist/data/repositories/pharmacist_repository.dart';
@@ -59,6 +61,7 @@ class BackupService {
   final WathaiqiRepository? _wathaiqiRepository;
   final PharmacistRepository? _pharmacistRepository;
   final TimeManagementRepository? _timeManagementRepository;
+  final MerchantRepository? _merchantRepository;
   final String? Function()? _activeUserIdReader;
 
   /// Number of automatic snapshots kept on disk.
@@ -72,10 +75,12 @@ class BackupService {
     WathaiqiRepository? wathaiqiRepository,
     PharmacistRepository? pharmacistRepository,
     TimeManagementRepository? timeManagementRepository,
+    MerchantRepository? merchantRepository,
     String? Function()? activeUserIdReader,
   })  : _wathaiqiRepository = wathaiqiRepository,
         _pharmacistRepository = pharmacistRepository,
         _timeManagementRepository = timeManagementRepository,
+        _merchantRepository = merchantRepository,
         _activeUserIdReader = activeUserIdReader;
 
   /// Imports a snapshot from an external file picked by the user.
@@ -124,13 +129,29 @@ class BackupService {
       final timeFocusStats = _timeManagementRepository != null
           ? await _timeManagementRepository.getAllFocusStats(userId)
           : const <TimeFocusStats>[];
+      final merchantProducts = _merchantRepository != null
+          ? await _merchantRepository.getProducts(userId)
+          : const <MerchantProduct>[];
+      final merchantParties = _merchantRepository != null
+          ? await _merchantRepository.getParties(userId)
+          : const <MerchantParty>[];
+      final merchantInvoices = _merchantRepository != null
+          ? await _merchantRepository.getInvoices(userId)
+          : const <MerchantInvoice>[];
+      final merchantExpenses = _merchantRepository != null
+          ? await _merchantRepository.getExpenses(userId)
+          : const <MerchantExpense>[];
 
       if (wathaiqiDocs.isNotEmpty ||
           pharmacyDrugs.isNotEmpty ||
           pharmacyDispenses.isNotEmpty ||
           pharmacyRepDrops.isNotEmpty ||
           timeTasks.isNotEmpty ||
-          timeFocusStats.isNotEmpty) {
+          timeFocusStats.isNotEmpty ||
+          merchantProducts.isNotEmpty ||
+          merchantParties.isNotEmpty ||
+          merchantInvoices.isNotEmpty ||
+          merchantExpenses.isNotEmpty) {
         workspaceData = {
           'wathaiqiDocuments': wathaiqiDocs.map((d) => d.toDbMap()).toList(),
           'pharmacyDrugs': pharmacyDrugs.map((d) => d.toJson()).toList(),
@@ -146,6 +167,13 @@ class BackupService {
                     'focusedMinutes': s.focusedMinutes,
                   })
               .toList(),
+          'merchantProducts':
+              merchantProducts.map((p) => p.toJson()).toList(),
+          'merchantParties': merchantParties.map((p) => p.toJson()).toList(),
+          'merchantInvoices':
+              merchantInvoices.map((i) => i.toJson()).toList(),
+          'merchantExpenses':
+              merchantExpenses.map((e) => e.toJson()).toList(),
         };
       }
     }
@@ -300,6 +328,58 @@ class BackupService {
           }
         }
       }
+
+      final rawMerchantProducts = workspaceData['merchantProducts'];
+      if (_merchantRepository != null && rawMerchantProducts is List) {
+        for (final raw in rawMerchantProducts.whereType<Map>()) {
+          final item = MerchantProduct.fromJson(
+            Map<String, dynamic>.from(raw),
+          );
+          if (item.id.isNotEmpty) {
+            await _merchantRepository.upsertProduct(userId, item);
+            workspaceImported++;
+          }
+        }
+      }
+
+      final rawMerchantParties = workspaceData['merchantParties'];
+      if (_merchantRepository != null && rawMerchantParties is List) {
+        for (final raw in rawMerchantParties.whereType<Map>()) {
+          final party = MerchantParty.fromJson(
+            Map<String, dynamic>.from(raw),
+          );
+          if (party.id.isNotEmpty) {
+            await _merchantRepository.upsertParty(userId, party);
+            workspaceImported++;
+          }
+        }
+      }
+
+      final rawMerchantInvoices = workspaceData['merchantInvoices'];
+      if (_merchantRepository != null && rawMerchantInvoices is List) {
+        for (final raw in rawMerchantInvoices.whereType<Map>()) {
+          final inv = MerchantInvoice.fromJson(
+            Map<String, dynamic>.from(raw),
+          );
+          if (inv.id.isNotEmpty) {
+            await _merchantRepository.upsertInvoiceRaw(userId, inv);
+            workspaceImported++;
+          }
+        }
+      }
+
+      final rawMerchantExpenses = workspaceData['merchantExpenses'];
+      if (_merchantRepository != null && rawMerchantExpenses is List) {
+        for (final raw in rawMerchantExpenses.whereType<Map>()) {
+          final exp = MerchantExpense.fromJson(
+            Map<String, dynamic>.from(raw),
+          );
+          if (exp.id.isNotEmpty) {
+            await _merchantRepository.upsertExpense(userId, exp);
+            workspaceImported++;
+          }
+        }
+      }
     }
 
     return BackupImportResult(
@@ -370,6 +450,9 @@ class BackupService {
       }
       if (_timeManagementRepository != null) {
         await _timeManagementRepository.deleteAllForUser(userId);
+      }
+      if (_merchantRepository != null) {
+        await _merchantRepository.deleteAllForUser(userId);
       }
     }
   }

@@ -6,6 +6,7 @@ import '../services/backup_service.dart';
 import '../services/google_drive_backup_service.dart';
 import 'repository_providers.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
+import '../../features/merchant/presentation/providers/merchant_provider.dart';
 import '../../features/pharmacist/presentation/providers/pharmacist_provider.dart';
 import '../../features/settings/presentation/providers/settings_provider.dart';
 import '../../features/time_management/presentation/providers/time_management_provider.dart';
@@ -23,6 +24,7 @@ final backupServiceProvider = Provider<BackupService>((ref) {
     wathaiqiRepository: ref.watch(wathaiqiRepositoryProvider),
     pharmacistRepository: ref.watch(pharmacistRepositoryProvider),
     timeManagementRepository: ref.watch(timeManagementRepositoryProvider),
+    merchantRepository: ref.watch(merchantRepositoryProvider),
     activeUserIdReader: () => ref.read(authProvider).asData?.value?.id,
   );
 });

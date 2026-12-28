@@ -1,5 +1,5 @@
 class DatabaseConstants {
-  static const int schemaVersion = 7;
+  static const int schemaVersion = 8;
   static const String databaseName = 'aheeapp.db';
 
   // Tables
@@ -13,6 +13,10 @@ class DatabaseConstants {
   static const String tablePharmacyRepDrops = 'pharmacy_rep_drops';
   static const String tableTimeTasks = 'time_tasks';
   static const String tableTimeFocusStats = 'time_focus_stats';
+  static const String tableMerchantProducts = 'merchant_products';
+  static const String tableMerchantParties = 'merchant_parties';
+  static const String tableMerchantInvoices = 'merchant_invoices';
+  static const String tableMerchantExpenses = 'merchant_expenses';
 
   // Common Columns
   static const String colId = 'id';
@@ -98,4 +102,26 @@ class DatabaseConstants {
   static const String colStatsDate = 'stats_date';
   static const String colCompletedSessions = 'completed_sessions';
   static const String colFocusedMinutes = 'focused_minutes';
+
+  // Merchant Columns
+  static const String colUnit = 'unit';
+  static const String colCostPrice = 'cost_price';
+  static const String colSellPrice = 'sell_price';
+  static const String colWholesalePrice = 'wholesale_price';
+  static const String colStockQty = 'stock_qty';
+  static const String colSupplierName = 'supplier_name';
+  static const String colPartyType = 'party_type';
+  static const String colBalance = 'balance';
+  static const String colDueDate = 'due_date';
+  static const String colInvoiceType = 'invoice_type';
+  static const String colPaymentType = 'payment_type';
+  static const String colPartyId = 'party_id';
+  static const String colPartyName = 'party_name';
+  static const String colItemsJson = 'items_json';
+  static const String colTotalAmount = 'total_amount';
+  static const String colTotalCost = 'total_cost';
+  static const String colRemainingAmount = 'remaining_amount';
+  static const String colProfitAmount = 'profit_amount';
+  static const String colAmount = 'amount';
+  static const String colSpentAt = 'spent_at';
 }

@@ -14,6 +14,7 @@ import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
 import 'package:aheeapp/data/models/backup_snapshot.dart';
 import 'package:aheeapp/features/dashboard/presentation/providers/dashboard_provider.dart';
+import 'package:aheeapp/features/merchant/presentation/providers/merchant_provider.dart';
 import 'package:aheeapp/features/notifications/presentation/providers/notifications_provider.dart';
 import 'package:aheeapp/features/patients/presentation/providers/patients_provider.dart';
 import 'package:aheeapp/features/pharmacist/presentation/providers/pharmacist_provider.dart';
@@ -215,6 +216,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
     ref.invalidate(wathaiqiDocumentsProvider);
     ref.invalidate(pharmacistWorkspaceProvider);
     ref.invalidate(timeManagementWorkspaceProvider);
+    ref.invalidate(merchantWorkspaceProvider);
   }
 
   // --- Local Export & Import ---
@@ -535,7 +537,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
                         ),
                         SizedBox(height: 2),
                         Text(
-                          'اربط حساب Google لحفظ الوثائق والعيادة والصيدلي والمهام تلقائياً',
+                          'اربط حساب Google لحفظ الوثائق والعيادة والصيدلي والمبيعات والمهام تلقائياً',
                           style: TextStyle(color: Colors.grey, fontSize: 13),
                         ),
                       ],

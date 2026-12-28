@@ -501,6 +501,7 @@ async function startServer() {
         pendingTasks?: unknown;
         clinicAlerts?: unknown;
         pharmacyAlerts?: unknown;
+        merchantAlerts?: unknown;
       };
 
       const userName =
@@ -522,12 +523,16 @@ async function startServer() {
       const pharmacyAlerts = Array.isArray(body?.pharmacyAlerts)
         ? body.pharmacyAlerts.slice(0, 12)
         : [];
+      const merchantAlerts = Array.isArray(body?.merchantAlerts)
+        ? body.merchantAlerts.slice(0, 12)
+        : [];
 
       if (
         docsDue.length === 0 &&
         pendingTasks.length === 0 &&
         clinicAlerts.length === 0 &&
-        pharmacyAlerts.length === 0
+        pharmacyAlerts.length === 0 &&
+        merchantAlerts.length === 0
       ) {
         return res.status(400).json({
           error: 'لا توجد عناصر عاجلة أو مهام لترتيبها اليوم.',
@@ -553,6 +558,7 @@ async function startServer() {
           pendingTasks,
           clinicAlerts,
           pharmacyAlerts,
+          merchantAlerts,
         }),
         response_format: {
           type: 'text',
@@ -571,7 +577,7 @@ async function startServer() {
                   properties: {
                     workspace: {
                       type: 'string',
-                      description: 'اسم المساحة مثل: وثائقي، العيادة، الصيدلي، إدارة الوقت.',
+                      description: 'اسم المساحة مثل: وثائقي، العيادة، الصيدلي، التاجر، إدارة الوقت.',
                     },
                     title: {
                       type: 'string',

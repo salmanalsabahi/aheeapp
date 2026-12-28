@@ -6,6 +6,9 @@ import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/workspaces/workspace_provider.dart';
 import 'package:aheeapp/core/workspaces/workspace_registry.dart';
 import 'package:aheeapp/features/dashboard/presentation/providers/dashboard_provider.dart';
+import 'package:aheeapp/features/merchant/domain/entities/merchant_models.dart';
+import 'package:aheeapp/features/merchant/presentation/providers/merchant_provider.dart';
+import 'package:aheeapp/features/merchant/presentation/providers/merchant_settings_provider.dart';
 import 'package:aheeapp/features/patients/domain/entities/patient.dart';
 import 'package:aheeapp/features/patients/presentation/providers/patients_provider.dart';
 import 'package:aheeapp/features/pharmacist/domain/entities/pharmacy_models.dart';
@@ -58,6 +61,7 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
         AppWorkspace.documents => 'بحث في وثائقي والالتزامات',
         AppWorkspace.doctor => 'بحث في الدكتور والعيادة',
         AppWorkspace.pharmacist => 'بحث في الصيدلي ومندوب التوزيع',
+        AppWorkspace.merchant => 'بحث في التاجر والمبيعات',
         AppWorkspace.timeManagement => 'بحث في إدارة الوقت والمهام',
         null => 'بحث شامل في كل المساحات',
       };
@@ -67,8 +71,10 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
         AppWorkspace.doctor => 'ابحث باسم المريض، رقم الهاتف، أو العلاج...',
         AppWorkspace.pharmacist =>
           'ابحث في الأدوية، الصرف، الصيدليات، أو التشغيلات...',
+        AppWorkspace.merchant =>
+          'ابحث في الأصناف، العملاء والموردين، أو الفواتير...',
         AppWorkspace.timeManagement => 'ابحث في المهام اليومية، التصنيف، أو الوقت...',
-        null => 'ابحث في الوثائق، المرضى، الأدوية، والمهام...',
+        null => 'ابحث في الوثائق، المرضى، الأدوية، المبيعات، والمهام...',
       };
 
   @override
@@ -108,6 +114,17 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
         ? (ref.watch(timeManagementWorkspaceProvider).asData?.value.tasks ??
             const <TimeTaskItem>[])
         : const <TimeTaskItem>[];
+    final merchantData = includes(AppWorkspace.merchant)
+        ? ref.watch(merchantWorkspaceProvider).asData?.value
+        : null;
+    final merchantSettings = includes(AppWorkspace.merchant)
+        ? ref.watch(merchantSettingsProvider)
+        : null;
+    final merchantProducts =
+        merchantData?.products ?? const <MerchantProduct>[];
+    final merchantParties = merchantData?.parties ?? const <MerchantParty>[];
+    final merchantInvoices =
+        merchantData?.invoices ?? const <MerchantInvoice>[];
 
     final q = _query.trim().toLowerCase();
 
@@ -208,12 +225,59 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
             .take(10)
             .toList();
 
+    final matchedMerchantProducts = q.isEmpty
+        ? (activeScope == AppWorkspace.merchant
+            ? merchantProducts.take(4).toList()
+            : const <MerchantProduct>[])
+        : merchantProducts
+            .where(
+              (p) =>
+                  p.name.toLowerCase().contains(q) ||
+                  p.category.toLowerCase().contains(q) ||
+                  p.supplierName.toLowerCase().contains(q) ||
+                  p.notes.toLowerCase().contains(q),
+            )
+            .take(8)
+            .toList();
+
+    final matchedMerchantParties = q.isEmpty
+        ? (activeScope == AppWorkspace.merchant
+            ? merchantParties.take(4).toList()
+            : const <MerchantParty>[])
+        : merchantParties
+            .where(
+              (p) =>
+                  p.name.toLowerCase().contains(q) ||
+                  p.phone.toLowerCase().contains(q) ||
+                  p.notes.toLowerCase().contains(q) ||
+                  p.partyType.shortLabel.toLowerCase().contains(q),
+            )
+            .take(8)
+            .toList();
+
+    final matchedMerchantInvoices = q.isEmpty
+        ? (activeScope == AppWorkspace.merchant
+            ? merchantInvoices.take(3).toList()
+            : const <MerchantInvoice>[])
+        : merchantInvoices
+            .where(
+              (inv) =>
+                  inv.partyName.toLowerCase().contains(q) ||
+                  inv.notes.toLowerCase().contains(q) ||
+                  inv.items.any((l) => l.productName.toLowerCase().contains(q)),
+            )
+            .take(6)
+            .toList();
+
     final totalResults = matchedDocs.length +
         matchedPatients.length +
         matchedTreatments.length +
         matchedDrugs.length +
         matchedDispenses.length +
         matchedRepDrops.length +
+        matchedMerchantProducts.length +
+        matchedMerchantParties.length +
+        matchedMerchantInvoices.length +
         matchedTasks.length;
 
     final accentColor = scopedDescriptor?.accentColor ?? AppColors.primary;
@@ -460,6 +524,74 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
                                 Navigator.of(context).pop();
                               },
                             ),
+                          ),
+                        ],
+                        if (matchedMerchantProducts.isNotEmpty ||
+                            matchedMerchantParties.isNotEmpty ||
+                            matchedMerchantInvoices.isNotEmpty) ...[
+                          const _GroupHeader(
+                            title: 'التاجر والمبيعات',
+                            color: merchantAccent,
+                          ),
+                          ...matchedMerchantProducts.map(
+                            (p) {
+                              final cur =
+                                  merchantSettings?.currencySymbol ?? 'ر.ي';
+                              return _SearchTile(
+                                icon: Icons.inventory_2_outlined,
+                                color: merchantAccent,
+                                title: p.name,
+                                subtitle:
+                                    'الرصيد: ${p.stockQty} ${p.unit} · بيع ${p.sellPrice.toStringAsFixed(0)} $cur',
+                                onTap: () {
+                                  ref
+                                      .read(activeWorkspaceProvider.notifier)
+                                      .setWorkspace(AppWorkspace.merchant);
+                                  Navigator.of(context).pop();
+                                },
+                              );
+                            },
+                          ),
+                          ...matchedMerchantParties.map(
+                            (p) {
+                              final cur =
+                                  merchantSettings?.currencySymbol ?? 'ر.ي';
+                              return _SearchTile(
+                                icon: p.partyType == MerchantPartyType.customer
+                                    ? Icons.person_outline
+                                    : Icons.local_shipping_outlined,
+                                color: merchantAccent,
+                                title: '${p.name} (${p.partyType.shortLabel})',
+                                subtitle:
+                                    'الرصيد: ${p.balance.toStringAsFixed(0)} $cur${p.phone.isNotEmpty ? ' · ${p.phone}' : ''}',
+                                onTap: () {
+                                  ref
+                                      .read(activeWorkspaceProvider.notifier)
+                                      .setWorkspace(AppWorkspace.merchant);
+                                  Navigator.of(context).pop();
+                                },
+                              );
+                            },
+                          ),
+                          ...matchedMerchantInvoices.map(
+                            (inv) {
+                              final cur =
+                                  merchantSettings?.currencySymbol ?? 'ر.ي';
+                              return _SearchTile(
+                                icon: Icons.receipt_long_outlined,
+                                color: merchantAccent,
+                                title:
+                                    '${inv.invoiceType.label} — ${inv.partyName.isEmpty ? 'عميل نقدي' : inv.partyName}',
+                                subtitle:
+                                    'الإجمالي: ${inv.totalAmount.toStringAsFixed(0)} $cur · ${inv.paymentType.label}',
+                                onTap: () {
+                                  ref
+                                      .read(activeWorkspaceProvider.notifier)
+                                      .setWorkspace(AppWorkspace.merchant);
+                                  Navigator.of(context).pop();
+                                },
+                              );
+                            },
                           ),
                         ],
                         if (matchedTasks.isNotEmpty) ...[

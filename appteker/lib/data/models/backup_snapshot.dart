@@ -43,6 +43,10 @@ class BackupSnapshot {
       'pharmacyRepDrops',
       'timeTasks',
       'timeFocusStats',
+      'merchantProducts',
+      'merchantParties',
+      'merchantInvoices',
+      'merchantExpenses',
     ]) {
       final list = data[key];
       if (list is List) count += list.length;

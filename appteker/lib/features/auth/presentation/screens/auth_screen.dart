@@ -263,57 +263,45 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               ],
                             ),
                             const SizedBox(height: AppSpacing.s8),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                for (int i = 0; i < 2; i++) ...[
-                                  if (i > 0) const SizedBox(width: AppSpacing.s8),
-                                  Expanded(
-                                    child: _RoleSelectorCard(
-                                      title: WorkspaceRegistry.all[i].shortTitle,
-                                      subtitle:
-                                          WorkspaceRegistry.all[i].subtitle,
-                                      icon: WorkspaceRegistry.all[i].icon,
-                                      color:
-                                          WorkspaceRegistry.all[i].accentColor,
-                                      selected: _selectedWorkspaces.contains(
-                                        WorkspaceRegistry.all[i].workspace,
-                                      ),
-                                      onTap: () => _toggleWorkspace(
-                                        WorkspaceRegistry.all[i].workspace,
-                                      ),
-                                    ),
-                                  ),
+                            for (int start = 0;
+                                start < WorkspaceRegistry.all.length;
+                                start += 2) ...[
+                              if (start > 0)
+                                const SizedBox(height: AppSpacing.s8),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (int j = 0; j < 2; j++) ...[
+                                    if (j > 0)
+                                      const SizedBox(width: AppSpacing.s8),
+                                    if (start + j < WorkspaceRegistry.all.length)
+                                      Expanded(
+                                        child: _RoleSelectorCard(
+                                          title: WorkspaceRegistry
+                                              .all[start + j].shortTitle,
+                                          subtitle: WorkspaceRegistry
+                                              .all[start + j].subtitle,
+                                          icon: WorkspaceRegistry
+                                              .all[start + j].icon,
+                                          color: WorkspaceRegistry
+                                              .all[start + j].accentColor,
+                                          selected:
+                                              _selectedWorkspaces.contains(
+                                            WorkspaceRegistry
+                                                .all[start + j].workspace,
+                                          ),
+                                          onTap: () => _toggleWorkspace(
+                                            WorkspaceRegistry
+                                                .all[start + j].workspace,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      const Spacer(),
+                                  ],
                                 ],
-                              ],
-                            ),
-                            const SizedBox(height: AppSpacing.s8),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                for (int i = 2;
-                                    i < WorkspaceRegistry.all.length;
-                                    i++) ...[
-                                  if (i > 2) const SizedBox(width: AppSpacing.s8),
-                                  Expanded(
-                                    child: _RoleSelectorCard(
-                                      title: WorkspaceRegistry.all[i].shortTitle,
-                                      subtitle:
-                                          WorkspaceRegistry.all[i].subtitle,
-                                      icon: WorkspaceRegistry.all[i].icon,
-                                      color:
-                                          WorkspaceRegistry.all[i].accentColor,
-                                      selected: _selectedWorkspaces.contains(
-                                        WorkspaceRegistry.all[i].workspace,
-                                      ),
-                                      onTap: () => _toggleWorkspace(
-                                        WorkspaceRegistry.all[i].workspace,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
+                              ),
+                            ],
                             if (_selectedWorkspaces.length > 1) ...[
                               const SizedBox(height: AppSpacing.s12),
                               Text(

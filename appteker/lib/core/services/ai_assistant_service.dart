@@ -249,6 +249,7 @@ class AiAssistantService {
     required List<Map<String, dynamic>> pendingTasks,
     required List<Map<String, dynamic>> clinicAlerts,
     required List<Map<String, dynamic>> pharmacyAlerts,
+    List<Map<String, dynamic>> merchantAlerts = const [],
   }) async {
     final now = DateTime.now();
     final todayIso =
@@ -260,6 +261,7 @@ class AiAssistantService {
       'pendingTasks': pendingTasks,
       'clinicAlerts': clinicAlerts,
       'pharmacyAlerts': pharmacyAlerts,
+      'merchantAlerts': merchantAlerts,
     });
     return AiDailyBrief.fromJson(json);
   }

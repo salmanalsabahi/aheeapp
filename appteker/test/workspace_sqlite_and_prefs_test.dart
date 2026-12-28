@@ -11,6 +11,8 @@ import 'package:aheeapp/data/database/app_database.dart';
 import 'package:aheeapp/data/database/database_constants.dart';
 import 'package:aheeapp/features/auth/domain/entities/app_user.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
+import 'package:aheeapp/features/merchant/data/repositories/merchant_repository.dart';
+import 'package:aheeapp/features/merchant/domain/entities/merchant_models.dart';
 import 'package:aheeapp/features/pharmacist/data/repositories/pharmacist_repository.dart';
 import 'package:aheeapp/features/pharmacist/domain/entities/pharmacy_models.dart';
 import 'package:aheeapp/features/settings/presentation/providers/settings_provider.dart';
@@ -136,6 +138,76 @@ Future<Database> _openInMemoryV4Db() async {
             ${DatabaseConstants.colCompletedSessions} INTEGER NOT NULL DEFAULT 0,
             ${DatabaseConstants.colFocusedMinutes} INTEGER NOT NULL DEFAULT 0,
             ${DatabaseConstants.colUpdatedAt} TEXT NOT NULL,
+            FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE ${DatabaseConstants.tableMerchantProducts} (
+            ${DatabaseConstants.colId} TEXT PRIMARY KEY,
+            ${DatabaseConstants.colUserId} TEXT NOT NULL,
+            ${DatabaseConstants.colName} TEXT NOT NULL,
+            ${DatabaseConstants.colCategory} TEXT NOT NULL DEFAULT 'عام',
+            ${DatabaseConstants.colUnit} TEXT NOT NULL DEFAULT 'حبة',
+            ${DatabaseConstants.colCostPrice} REAL NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colSellPrice} REAL NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colWholesalePrice} REAL NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colStockQty} INTEGER NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colMinStockAlert} INTEGER NOT NULL DEFAULT 5,
+            ${DatabaseConstants.colSupplierName} TEXT NOT NULL DEFAULT '',
+            ${DatabaseConstants.colNotes} TEXT NOT NULL DEFAULT '',
+            ${DatabaseConstants.colCreatedAt} TEXT NOT NULL,
+            ${DatabaseConstants.colUpdatedAt} TEXT NOT NULL,
+            FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE ${DatabaseConstants.tableMerchantParties} (
+            ${DatabaseConstants.colId} TEXT PRIMARY KEY,
+            ${DatabaseConstants.colUserId} TEXT NOT NULL,
+            ${DatabaseConstants.colName} TEXT NOT NULL,
+            ${DatabaseConstants.colPhone} TEXT NOT NULL DEFAULT '',
+            ${DatabaseConstants.colPartyType} TEXT NOT NULL DEFAULT 'customer',
+            ${DatabaseConstants.colBalance} REAL NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colDueDate} TEXT,
+            ${DatabaseConstants.colNotes} TEXT NOT NULL DEFAULT '',
+            ${DatabaseConstants.colCreatedAt} TEXT NOT NULL,
+            ${DatabaseConstants.colUpdatedAt} TEXT NOT NULL,
+            FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE ${DatabaseConstants.tableMerchantInvoices} (
+            ${DatabaseConstants.colId} TEXT PRIMARY KEY,
+            ${DatabaseConstants.colUserId} TEXT NOT NULL,
+            ${DatabaseConstants.colInvoiceType} TEXT NOT NULL DEFAULT 'sale',
+            ${DatabaseConstants.colPaymentType} TEXT NOT NULL DEFAULT 'cash',
+            ${DatabaseConstants.colPartyId} TEXT,
+            ${DatabaseConstants.colPartyName} TEXT NOT NULL DEFAULT '',
+            ${DatabaseConstants.colItemsJson} TEXT NOT NULL DEFAULT '[]',
+            ${DatabaseConstants.colTotalAmount} REAL NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colTotalCost} REAL NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colPaidAmount} REAL NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colRemainingAmount} REAL NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colProfitAmount} REAL NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colNotes} TEXT NOT NULL DEFAULT '',
+            ${DatabaseConstants.colCreatedAt} TEXT NOT NULL,
+            FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE ${DatabaseConstants.tableMerchantExpenses} (
+            ${DatabaseConstants.colId} TEXT PRIMARY KEY,
+            ${DatabaseConstants.colUserId} TEXT NOT NULL,
+            ${DatabaseConstants.colTitle} TEXT NOT NULL,
+            ${DatabaseConstants.colCategory} TEXT NOT NULL DEFAULT 'عام',
+            ${DatabaseConstants.colAmount} REAL NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colNotes} TEXT NOT NULL DEFAULT '',
+            ${DatabaseConstants.colSpentAt} TEXT NOT NULL,
+            ${DatabaseConstants.colCreatedAt} TEXT NOT NULL,
             FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
           )
         ''');
@@ -323,5 +395,86 @@ void main() {
       container.read(enabledWorkspacesProvider),
       [AppWorkspace.documents],
     );
+  });
+
+  test('MerchantRepository updates stock, credit balance, and payments atomically', () async {
+    final db = await _openInMemoryV4Db();
+    final repo = MerchantRepository(_InMemoryAppDatabase(db));
+    final now = DateTime(2026, 12, 28);
+
+    await repo.upsertProduct(
+      'u1',
+      MerchantProduct(
+        id: 'prod1',
+        name: 'أرز بسمتي 10 كجم',
+        costPrice: 5000,
+        sellPrice: 6500,
+        stockQty: 12,
+        minStockAlert: 4,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await repo.upsertParty(
+      'u1',
+      MerchantParty(
+        id: 'cust1',
+        name: 'بقالة النور',
+        phone: '771122334',
+        partyType: MerchantPartyType.customer,
+        balance: 0,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+
+    await repo.recordInvoice(
+      'u1',
+      MerchantInvoice(
+        id: 'inv1',
+        invoiceType: MerchantInvoiceType.sale,
+        paymentType: MerchantPaymentType.credit,
+        partyId: 'cust1',
+        partyName: 'بقالة النور',
+        items: const [
+          MerchantInvoiceLine(
+            productId: 'prod1',
+            productName: 'أرز بسمتي 10 كجم',
+            qty: 3,
+            unitPrice: 6500,
+            costPrice: 5000,
+          ),
+        ],
+        totalAmount: 19500,
+        totalCost: 15000,
+        paidAmount: 9500,
+        remainingAmount: 10000,
+        profitAmount: 4500,
+        createdAt: now,
+      ),
+    );
+
+    final products = await repo.getProducts('u1');
+    expect(products.single.stockQty, 9);
+    final partiesAfterSale = await repo.getParties('u1');
+    expect(partiesAfterSale.single.balance, 10000);
+
+    await repo.recordPartyPayment('u1', 'cust1', 4000);
+    final partiesAfterPay = await repo.getParties('u1');
+    expect(partiesAfterPay.single.balance, 6000);
+
+    await repo.upsertExpense(
+      'u1',
+      MerchantExpense(
+        id: 'exp1',
+        title: 'إيجار المحل',
+        amount: 2000,
+        spentAt: now,
+        createdAt: now,
+      ),
+    );
+    expect((await repo.getExpenses('u1')).single.amount, 2000);
+
+    await db.close();
   });
 }
