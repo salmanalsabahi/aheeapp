@@ -1,5 +1,5 @@
 class DatabaseConstants {
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 5;
   static const String databaseName = 'aheeapp.db';
 
   // Tables
@@ -8,6 +8,10 @@ class DatabaseConstants {
   static const String tableTreatments = 'treatments';
   static const String tableUsers = 'users';
   static const String tableWathaiqiDocuments = 'wathaiqi_documents';
+  static const String tablePharmacyDrugs = 'pharmacy_drugs';
+  static const String tablePharmacyDispenses = 'pharmacy_dispenses';
+  static const String tableTimeTasks = 'time_tasks';
+  static const String tableTimeFocusStats = 'time_focus_stats';
 
   // Common Columns
   static const String colId = 'id';
@@ -60,4 +64,28 @@ class DatabaseConstants {
   static const String colRecurrence = 'recurrence';
   static const String colChecklistJson = 'checklist_json';
   static const String colHistoryJson = 'history_json';
+  static const String colAttachmentPath = 'attachment_path';
+
+  // Pharmacist Columns
+  static const String colTradeName = 'trade_name';
+  static const String colGenericName = 'generic_name';
+  static const String colBatchNumber = 'batch_number';
+  static const String colStockCount = 'stock_count';
+  static const String colMinStockAlert = 'min_stock_alert';
+  static const String colRequiresPrescription = 'requires_prescription';
+  static const String colSupplier = 'supplier';
+  static const String colPatientName = 'patient_name';
+  static const String colDrugName = 'drug_name';
+  static const String colDosageInstruction = 'dosage_instruction';
+  static const String colDurationDays = 'duration_days';
+  static const String colDispensedAt = 'dispensed_at';
+
+  // Time Management Columns
+  static const String colScheduledTime = 'scheduled_time';
+  static const String colDurationMinutes = 'duration_minutes';
+  static const String colPriority = 'priority';
+  static const String colIsDone = 'is_done';
+  static const String colStatsDate = 'stats_date';
+  static const String colCompletedSessions = 'completed_sessions';
+  static const String colFocusedMinutes = 'focused_minutes';
 }

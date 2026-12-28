@@ -51,9 +51,18 @@ class AuthNotifier extends AsyncNotifier<AppUser?> {
     required String password,
     UserRole role = UserRole.client,
     AppWorkspace initialWorkspace = AppWorkspace.documents,
+    List<AppWorkspace>? enabledWorkspaces,
   }) async {
     final repo = ref.read(authRepositoryProvider);
-    final effectiveRole = initialWorkspace == AppWorkspace.doctor
+    final selectedWorkspaces = (enabledWorkspaces == null || enabledWorkspaces.isEmpty)
+        ? <AppWorkspace>[initialWorkspace]
+        : enabledWorkspaces;
+    final startWorkspace = selectedWorkspaces.contains(initialWorkspace)
+        ? initialWorkspace
+        : selectedWorkspaces.first;
+
+    final effectiveRole = selectedWorkspaces.contains(AppWorkspace.doctor) ||
+            startWorkspace == AppWorkspace.doctor
         ? UserRole.doctor
         : role;
     final user = await repo.registerAccount(
@@ -66,16 +75,19 @@ class AuthNotifier extends AsyncNotifier<AppUser?> {
 
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.setString(_currentUserIdPrefKey, user.id);
-    await prefs.setString('active_workspace_v1_${user.id}', initialWorkspace.id);
+    await ref
+        .read(enabledWorkspacesProvider.notifier)
+        .setWorkspacesForUser(user.id, selectedWorkspaces);
+    await prefs.setString('active_workspace_v1_${user.id}', startWorkspace.id);
 
-    if (user.isDoctor || initialWorkspace == AppWorkspace.doctor) {
+    if (user.isDoctor || startWorkspace == AppWorkspace.doctor) {
       await ref.read(settingsProvider.notifier).updateDoctorName(user.fullName);
     }
 
     ref.read(mainLayoutTabProvider.notifier).setTab(0);
     ref.read(appLockStateProvider.notifier).unlock();
     state = AsyncValue.data(user);
-    await ref.read(activeWorkspaceProvider.notifier).setWorkspace(initialWorkspace);
+    await ref.read(activeWorkspaceProvider.notifier).setWorkspace(startWorkspace);
     return user;
   }
 

@@ -1,8 +1,12 @@
 package com.example.aheeapp
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
 import android.provider.CalendarContract
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -14,6 +18,7 @@ import java.io.File
 class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val CALENDAR_CHANNEL = "com.example.aheeapp/calendar"
+        private const val SYSTEM_CHANNEL = "com.example.aheeapp/system"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -126,6 +131,49 @@ class MainActivity : FlutterFragmentActivity() {
                         } catch (_: Exception) {
                             result.success(false)
                         }
+                    }
+                }
+
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SYSTEM_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isIgnoringBatteryOptimizations" -> {
+                    try {
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                            result.success(true)
+                        } else {
+                            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                            result.success(pm?.isIgnoringBatteryOptimizations(packageName) == true)
+                        }
+                    } catch (_: Exception) {
+                        result.success(null)
+                    }
+                }
+
+                "openBatteryOptimizationSettings" -> {
+                    try {
+                        val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        if (intent.resolveActivity(packageManager) != null) {
+                            startActivity(intent)
+                            result.success(true)
+                        } else {
+                            val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", packageName, null)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(details)
+                            result.success(true)
+                        }
+                    } catch (_: Exception) {
+                        result.success(false)
                     }
                 }
 

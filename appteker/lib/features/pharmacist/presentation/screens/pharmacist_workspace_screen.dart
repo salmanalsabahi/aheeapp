@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -7,137 +5,11 @@ import 'package:uuid/uuid.dart';
 
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/widgets/exit_confirmation_dialog.dart';
-import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
-import 'package:aheeapp/features/settings/presentation/providers/settings_provider.dart';
+import 'package:aheeapp/features/pharmacist/domain/entities/pharmacy_models.dart';
+import 'package:aheeapp/features/pharmacist/presentation/providers/pharmacist_provider.dart';
+import 'package:aheeapp/features/wathaiqi/data/rx_share_codec.dart';
 
 const Color _pharmacyAccent = Color(0xFF0D9488);
-
-class PharmacyDrugItem {
-  final String id;
-  final String tradeName;
-  final String genericName;
-  final String batchNumber;
-  final int stockCount;
-  final int minStockAlert;
-  final DateTime expiryDate;
-  final bool requiresPrescription;
-  final String supplier;
-
-  const PharmacyDrugItem({
-    required this.id,
-    required this.tradeName,
-    required this.genericName,
-    required this.batchNumber,
-    required this.stockCount,
-    required this.minStockAlert,
-    required this.expiryDate,
-    required this.requiresPrescription,
-    required this.supplier,
-  });
-
-  int get daysRemaining {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final exp = DateTime(expiryDate.year, expiryDate.month, expiryDate.day);
-    return exp.difference(today).inDays;
-  }
-
-  bool get isExpired => daysRemaining < 0;
-  bool get isExpiringSoon => daysRemaining >= 0 && daysRemaining <= 30;
-  bool get isLowStock => stockCount <= minStockAlert;
-
-  String get formattedExpiry =>
-      '${expiryDate.year}-${expiryDate.month.toString().padLeft(2, '0')}-${expiryDate.day.toString().padLeft(2, '0')}';
-
-  PharmacyDrugItem copyWith({
-    String? tradeName,
-    String? genericName,
-    String? batchNumber,
-    int? stockCount,
-    int? minStockAlert,
-    DateTime? expiryDate,
-    bool? requiresPrescription,
-    String? supplier,
-  }) {
-    return PharmacyDrugItem(
-      id: id,
-      tradeName: tradeName ?? this.tradeName,
-      genericName: genericName ?? this.genericName,
-      batchNumber: batchNumber ?? this.batchNumber,
-      stockCount: stockCount ?? this.stockCount,
-      minStockAlert: minStockAlert ?? this.minStockAlert,
-      expiryDate: expiryDate ?? this.expiryDate,
-      requiresPrescription: requiresPrescription ?? this.requiresPrescription,
-      supplier: supplier ?? this.supplier,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'tradeName': tradeName,
-        'genericName': genericName,
-        'batchNumber': batchNumber,
-        'stockCount': stockCount,
-        'minStockAlert': minStockAlert,
-        'expiryDate': expiryDate.toIso8601String(),
-        'requiresPrescription': requiresPrescription,
-        'supplier': supplier,
-      };
-
-  factory PharmacyDrugItem.fromJson(Map<String, dynamic> json) {
-    return PharmacyDrugItem(
-      id: json['id'] as String? ?? const Uuid().v4(),
-      tradeName: json['tradeName'] as String? ?? '',
-      genericName: json['genericName'] as String? ?? '',
-      batchNumber: json['batchNumber'] as String? ?? '',
-      stockCount: (json['stockCount'] as num?)?.toInt() ?? 0,
-      minStockAlert: (json['minStockAlert'] as num?)?.toInt() ?? 5,
-      expiryDate: DateTime.tryParse(json['expiryDate'] as String? ?? '') ??
-          DateTime.now().add(const Duration(days: 180)),
-      requiresPrescription: json['requiresPrescription'] as bool? ?? false,
-      supplier: json['supplier'] as String? ?? '',
-    );
-  }
-}
-
-class DispenseRecord {
-  final String id;
-  final String patientName;
-  final String drugName;
-  final String dosageInstruction;
-  final int durationDays;
-  final DateTime dispensedAt;
-
-  const DispenseRecord({
-    required this.id,
-    required this.patientName,
-    required this.drugName,
-    required this.dosageInstruction,
-    required this.durationDays,
-    required this.dispensedAt,
-  });
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'patientName': patientName,
-        'drugName': drugName,
-        'dosageInstruction': dosageInstruction,
-        'durationDays': durationDays,
-        'dispensedAt': dispensedAt.toIso8601String(),
-      };
-
-  factory DispenseRecord.fromJson(Map<String, dynamic> json) {
-    return DispenseRecord(
-      id: json['id'] as String? ?? const Uuid().v4(),
-      patientName: json['patientName'] as String? ?? '',
-      drugName: json['drugName'] as String? ?? '',
-      dosageInstruction: json['dosageInstruction'] as String? ?? '',
-      durationDays: (json['durationDays'] as num?)?.toInt() ?? 7,
-      dispensedAt: DateTime.tryParse(json['dispensedAt'] as String? ?? '') ??
-          DateTime.now(),
-    );
-  }
-}
 
 class PharmacistWorkspaceScreen extends ConsumerStatefulWidget {
   const PharmacistWorkspaceScreen({super.key});
@@ -154,62 +26,6 @@ class _PharmacistWorkspaceScreenState
   int _tabIndex = 0; // 0: Inventory, 1: Dispensing
   String _search = '';
   String _filter = 'all'; // all | expiring | low | rx
-
-  List<PharmacyDrugItem> _drugs = [];
-  List<DispenseRecord> _dispenses = [];
-
-  String _storageKey(String? userId) => 'pharmacist_v1_${userId ?? 'default'}';
-
-  @override
-  void initState() {
-    super.initState();
-    _loadData();
-  }
-
-  void _loadData() {
-    final user = ref.read(authProvider).asData?.value;
-    final prefs = ref.read(sharedPreferencesProvider);
-    final raw = prefs.getString(_storageKey(user?.id));
-    if (raw == null || raw.isEmpty) {
-      setState(() {
-        _drugs = [];
-        _dispenses = [];
-      });
-      return;
-    }
-
-    try {
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      final drugs = (decoded['drugs'] as List<dynamic>? ?? [])
-          .map((e) => PharmacyDrugItem.fromJson(e as Map<String, dynamic>))
-          .toList();
-      final dispenses = (decoded['dispenses'] as List<dynamic>? ?? [])
-          .map((e) => DispenseRecord.fromJson(e as Map<String, dynamic>))
-          .toList();
-      drugs.sort((a, b) => a.daysRemaining.compareTo(b.daysRemaining));
-      setState(() {
-        _drugs = drugs;
-        _dispenses = dispenses;
-      });
-    } catch (_) {
-      setState(() {
-        _drugs = [];
-        _dispenses = [];
-      });
-    }
-  }
-
-  Future<void> _saveData() async {
-    final user = ref.read(authProvider).asData?.value;
-    final prefs = ref.read(sharedPreferencesProvider);
-    await prefs.setString(
-      _storageKey(user?.id),
-      jsonEncode({
-        'drugs': _drugs.map((d) => d.toJson()).toList(),
-        'dispenses': _dispenses.map((d) => d.toJson()).toList(),
-      }),
-    );
-  }
 
   Future<void> _showDrugDialog({PharmacyDrugItem? existing}) async {
     final tradeCtrl = TextEditingController(text: existing?.tradeName ?? '');
@@ -369,15 +185,7 @@ class _PharmacistWorkspaceScreenState
         requiresPrescription: requiresRx,
         supplier: supplierCtrl.text.trim(),
       );
-      setState(() {
-        if (existing != null) {
-          _drugs = _drugs.map((d) => d.id == existing.id ? item : d).toList();
-        } else {
-          _drugs = [item, ..._drugs];
-        }
-        _drugs.sort((a, b) => a.daysRemaining.compareTo(b.daysRemaining));
-      });
-      await _saveData();
+      await ref.read(pharmacistWorkspaceProvider.notifier).upsertDrug(item);
     }
 
     tradeCtrl.dispose();
@@ -388,14 +196,14 @@ class _PharmacistWorkspaceScreenState
     supplierCtrl.dispose();
   }
 
-  Future<void> _showDispenseDialog() async {
+  Future<void> _showDispenseDialog(List<PharmacyDrugItem> drugs) async {
     final patientCtrl = TextEditingController();
     final drugCtrl = TextEditingController(
-      text: _drugs.isNotEmpty ? _drugs.first.tradeName : '',
+      text: drugs.isNotEmpty ? drugs.first.tradeName : '',
     );
     final dosageCtrl = TextEditingController(text: 'قرص كل 8 ساعات بعد الأكل');
     final daysCtrl = TextEditingController(text: '7');
-    bool deductFromStock = _drugs.isNotEmpty;
+    bool deductFromStock = drugs.isNotEmpty;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -419,16 +227,16 @@ class _PharmacistWorkspaceScreenState
                       ),
                     ),
                     const SizedBox(height: 10),
-                    if (_drugs.isNotEmpty) ...[
+                    if (drugs.isNotEmpty) ...[
                       DropdownButtonFormField<String>(
-                        initialValue: _drugs.first.tradeName,
+                        initialValue: drugs.first.tradeName,
                         decoration: InputDecoration(
                           labelText: 'اختيار من المخزون',
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
                           ),
                         ),
-                        items: _drugs
+                        items: drugs
                             .map((d) => DropdownMenuItem(
                                   value: d.tradeName,
                                   child: Text(
@@ -490,7 +298,7 @@ class _PharmacistWorkspaceScreenState
                         ),
                       ),
                     ),
-                    if (_drugs.isNotEmpty) ...[
+                    if (drugs.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
@@ -542,18 +350,10 @@ class _PharmacistWorkspaceScreenState
         dispensedAt: DateTime.now(),
       );
 
-      setState(() {
-        _dispenses = [record, ..._dispenses];
-        if (deductFromStock) {
-          _drugs = _drugs.map((d) {
-            if (d.tradeName == drugName && d.stockCount > 0) {
-              return d.copyWith(stockCount: d.stockCount - 1);
-            }
-            return d;
-          }).toList();
-        }
-      });
-      await _saveData();
+      await ref.read(pharmacistWorkspaceProvider.notifier).recordDispense(
+            record,
+            deductFromStock: deductFromStock,
+          );
     }
 
     patientCtrl.dispose();
@@ -563,12 +363,13 @@ class _PharmacistWorkspaceScreenState
   }
 
   Future<void> _shareDispenseWhatsApp(DispenseRecord record) async {
-    final msg = 'تعليمات صرف الدواء — الصيدلي\n'
-        'المريض: ${record.patientName}\n'
-        'الدواء: ${record.drugName}\n'
-        'الجرعة: ${record.dosageInstruction}\n'
-        'المدة: ${record.durationDays} أيام\n'
-        'مع تمنياتنا بالشفاء العاجل.';
+    final msg = RxShareCodec.buildShareMessage(
+      patientName: record.patientName,
+      drugTitle: record.drugName,
+      dosage: record.dosageInstruction,
+      durationDays: record.durationDays,
+      sourceLabel: 'الصيدلي',
+    );
     final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(msg)}');
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -577,9 +378,14 @@ class _PharmacistWorkspaceScreenState
 
   @override
   Widget build(BuildContext context) {
+    final workspaceAsync = ref.watch(pharmacistWorkspaceProvider);
+    final data = workspaceAsync.asData?.value ?? const PharmacistWorkspaceData();
+    final drugs = data.drugs;
+    final dispenses = data.dispenses;
+
     final expiringCount =
-        _drugs.where((d) => d.isExpired || d.isExpiringSoon).length;
-    final lowStockCount = _drugs.where((d) => d.isLowStock).length;
+        drugs.where((d) => d.isExpired || d.isExpiringSoon).length;
+    final lowStockCount = drugs.where((d) => d.isLowStock).length;
 
     return PopScope(
       canPop: false,
@@ -595,8 +401,9 @@ class _PharmacistWorkspaceScreenState
             Padding(
               padding: const EdgeInsets.only(left: 10),
               child: FilledButton.icon(
-                onPressed:
-                    _tabIndex == 0 ? () => _showDrugDialog() : _showDispenseDialog,
+                onPressed: _tabIndex == 0
+                    ? () => _showDrugDialog()
+                    : () => _showDispenseDialog(drugs),
                 style: FilledButton.styleFrom(
                   backgroundColor: _pharmacyAccent,
                   foregroundColor: Colors.white,
@@ -615,9 +422,13 @@ class _PharmacistWorkspaceScreenState
             ),
           ],
         ),
-        body: _tabIndex == 0
-            ? _buildInventoryBody(expiringCount, lowStockCount)
-            : _buildDispenseBody(),
+        body: workspaceAsync.isLoading && data.drugs.isEmpty && data.dispenses.isEmpty
+            ? const Center(
+                child: CircularProgressIndicator(color: _pharmacyAccent),
+              )
+            : (_tabIndex == 0
+                ? _buildInventoryBody(drugs, expiringCount, lowStockCount)
+                : _buildDispenseBody(drugs, dispenses)),
         bottomNavigationBar: BottomNavigationBar(
           currentIndex: _tabIndex,
           onTap: (idx) => setState(() => _tabIndex = idx),
@@ -640,10 +451,14 @@ class _PharmacistWorkspaceScreenState
     );
   }
 
-  Widget _buildInventoryBody(int expiringCount, int lowStockCount) {
+  Widget _buildInventoryBody(
+    List<PharmacyDrugItem> drugs,
+    int expiringCount,
+    int lowStockCount,
+  ) {
     final theme = Theme.of(context);
     final q = _search.trim().toLowerCase();
-    final filtered = _drugs.where((d) {
+    final filtered = drugs.where((d) {
       if (_filter == 'expiring' && !(d.isExpired || d.isExpiringSoon)) {
         return false;
       }
@@ -665,7 +480,7 @@ class _PharmacistWorkspaceScreenState
             Expanded(
               child: _PharmacyStatCard(
                 label: 'الأصناف المسجلة',
-                value: '${_drugs.length}',
+                value: '${drugs.length}',
                 color: _pharmacyAccent,
                 icon: Icons.medication_outlined,
               ),
@@ -828,12 +643,9 @@ class _PharmacistWorkspaceScreenState
                           if (value == 'edit') {
                             _showDrugDialog(existing: drug);
                           } else if (value == 'delete') {
-                            setState(() {
-                              _drugs = _drugs
-                                  .where((d) => d.id != drug.id)
-                                  .toList();
-                            });
-                            _saveData();
+                            ref
+                                .read(pharmacistWorkspaceProvider.notifier)
+                                .deleteDrug(drug.id);
                           }
                         },
                         itemBuilder: (_) => const [
@@ -876,17 +688,9 @@ class _PharmacistWorkspaceScreenState
                             visualDensity: VisualDensity.compact,
                             tooltip: 'صرف عبوة (-1)',
                             onPressed: drug.stockCount > 0
-                                ? () {
-                                    setState(() {
-                                      _drugs = _drugs
-                                          .map((d) => d.id == drug.id
-                                              ? d.copyWith(
-                                                  stockCount: d.stockCount - 1)
-                                              : d)
-                                          .toList();
-                                    });
-                                    _saveData();
-                                  }
+                                ? () => ref
+                                    .read(pharmacistWorkspaceProvider.notifier)
+                                    .adjustStock(drug.id, -1)
                                 : null,
                             icon: const Icon(Icons.remove, size: 18),
                           ),
@@ -894,17 +698,9 @@ class _PharmacistWorkspaceScreenState
                           IconButton.outlined(
                             visualDensity: VisualDensity.compact,
                             tooltip: 'توريد عبوة (+1)',
-                            onPressed: () {
-                              setState(() {
-                                _drugs = _drugs
-                                    .map((d) => d.id == drug.id
-                                        ? d.copyWith(
-                                            stockCount: d.stockCount + 1)
-                                        : d)
-                                    .toList();
-                              });
-                              _saveData();
-                            },
+                            onPressed: () => ref
+                                .read(pharmacistWorkspaceProvider.notifier)
+                                .adjustStock(drug.id, 1),
                             icon: const Icon(Icons.add, size: 18),
                           ),
                         ],
@@ -919,9 +715,12 @@ class _PharmacistWorkspaceScreenState
     );
   }
 
-  Widget _buildDispenseBody() {
+  Widget _buildDispenseBody(
+    List<PharmacyDrugItem> drugs,
+    List<DispenseRecord> dispenses,
+  ) {
     final theme = Theme.of(context);
-    if (_dispenses.isEmpty) {
+    if (dispenses.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -949,7 +748,7 @@ class _PharmacistWorkspaceScreenState
               ),
               const SizedBox(height: 16),
               FilledButton.icon(
-                onPressed: _showDispenseDialog,
+                onPressed: () => _showDispenseDialog(drugs),
                 style: FilledButton.styleFrom(backgroundColor: _pharmacyAccent),
                 icon: const Icon(Icons.add),
                 label: const Text('تسجيل أول وصفة'),
@@ -962,9 +761,9 @@ class _PharmacistWorkspaceScreenState
 
     return ListView.builder(
       padding: const EdgeInsets.all(16),
-      itemCount: _dispenses.length,
+      itemCount: dispenses.length,
       itemBuilder: (context, index) {
-        final record = _dispenses[index];
+        final record = dispenses[index];
         final dateStr =
             '${record.dispensedAt.year}-${record.dispensedAt.month.toString().padLeft(2, '0')}-${record.dispensedAt.day.toString().padLeft(2, '0')}';
 
@@ -1019,13 +818,9 @@ class _PharmacistWorkspaceScreenState
                   const SizedBox(width: 8),
                   IconButton(
                     tooltip: 'حذف السجل',
-                    onPressed: () {
-                      setState(() {
-                        _dispenses =
-                            _dispenses.where((r) => r.id != record.id).toList();
-                      });
-                      _saveData();
-                    },
+                    onPressed: () => ref
+                        .read(pharmacistWorkspaceProvider.notifier)
+                        .deleteDispense(record.id),
                     icon: const Icon(
                       Icons.delete_outline,
                       color: AppColors.textSecondary,

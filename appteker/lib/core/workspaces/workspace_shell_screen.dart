@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aheeapp/core/providers/app_lock_state_provider.dart';
 import 'package:aheeapp/core/providers/service_providers.dart';
 import 'package:aheeapp/core/theme/app_colors.dart';
+import 'package:aheeapp/core/workspaces/workspace_manager_sheet.dart';
 import 'package:aheeapp/core/workspaces/workspace_provider.dart';
 import 'package:aheeapp/core/workspaces/workspace_registry.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
@@ -13,14 +14,18 @@ import 'package:aheeapp/features/time_management/presentation/screens/time_manag
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_main_layout_screen.dart';
 
 /// Unified shell for a single signed-in account, rendering the persistent
-/// header workspace-switcher menu at the top of the app across all modes.
+/// header with only the user's enabled workspaces and quick customization access.
 class WorkspaceShellScreen extends ConsumerWidget {
   const WorkspaceShellScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final enabledWorkspaces = ref.watch(enabledWorkspacesProvider);
     final activeWorkspace = ref.watch(activeWorkspaceProvider);
     final descriptor = WorkspaceRegistry.of(activeWorkspace);
+    final visibleDescriptors = WorkspaceRegistry.all
+        .where((d) => enabledWorkspaces.contains(d.workspace))
+        .toList();
     final user = ref.watch(authProvider).asData?.value;
     final lockService = ref.watch(appLockServiceProvider);
     final canQuickLock =
@@ -37,7 +42,7 @@ class WorkspaceShellScreen extends ConsumerWidget {
     return Scaffold(
       body: Column(
         children: [
-          // Persistent App Header with Workspace Switcher Menu
+          // Persistent App Header with Filtered Workspace Switcher Menu
           Material(
             color: theme.scaffoldBackgroundColor,
             child: SafeArea(
@@ -54,23 +59,26 @@ class WorkspaceShellScreen extends ConsumerWidget {
                 ),
                 child: Row(
                   children: [
-                    // Header Switcher Menu Trigger
-                    PopupMenuButton<AppWorkspace>(
-                      tooltip: 'تبديل مساحة العمل',
+                    PopupMenuButton<String>(
+                      tooltip: 'تبديل أو تخصيص المساحات',
                       offset: const Offset(0, 44),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      onSelected: (selected) {
+                      onSelected: (value) {
+                        if (value == '__manage__') {
+                          showWorkspaceManagerSheet(context, ref);
+                          return;
+                        }
                         ref
                             .read(activeWorkspaceProvider.notifier)
-                            .setWorkspace(selected);
+                            .setWorkspace(AppWorkspace.fromId(value));
                       },
                       itemBuilder: (ctx) => [
-                        ...WorkspaceRegistry.all.map((item) {
+                        ...visibleDescriptors.map((item) {
                           final isSelected = item.workspace == activeWorkspace;
-                          return PopupMenuItem<AppWorkspace>(
-                            value: item.workspace,
+                          return PopupMenuItem<String>(
+                            value: item.workspace.id,
                             child: Row(
                               children: [
                                 Container(
@@ -127,15 +135,20 @@ class WorkspaceShellScreen extends ConsumerWidget {
                           );
                         }),
                         const PopupMenuDivider(),
-                        const PopupMenuItem<AppWorkspace>(
-                          enabled: false,
-                          height: 34,
-                          child: Text(
-                            'حساب واحد · قابل لإضافة أي تخصصات أخرى لاحقاً',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.textSecondary,
-                            ),
+                        const PopupMenuItem<String>(
+                          value: '__manage__',
+                          child: Row(
+                            children: [
+                              Icon(Icons.tune_rounded, size: 18),
+                              SizedBox(width: 8),
+                              Text(
+                                'تخصيص المساحات الظاهرة',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -191,7 +204,11 @@ class WorkspaceShellScreen extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         onSelected: (action) async {
-                          if (action == 'lock') {
+                          if (action == 'manage_workspaces') {
+                            await showWorkspaceManagerSheet(context, ref);
+                          } else if (action == 'privacy') {
+                            await showPrivacyAndAboutDialog(context);
+                          } else if (action == 'lock') {
                             ref
                                 .read(appLockStateProvider.notifier)
                                 .lockImmediately();
@@ -224,6 +241,26 @@ class WorkspaceShellScreen extends ConsumerWidget {
                             ),
                           ),
                           const PopupMenuDivider(),
+                          const PopupMenuItem<String>(
+                            value: 'manage_workspaces',
+                            child: Row(
+                              children: [
+                                Icon(Icons.tune_rounded, size: 18),
+                                SizedBox(width: 8),
+                                Text('تخصيص المساحات'),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuItem<String>(
+                            value: 'privacy',
+                            child: Row(
+                              children: [
+                                Icon(Icons.verified_user_outlined, size: 18),
+                                SizedBox(width: 8),
+                                Text('عن التطبيق والخصوصية'),
+                              ],
+                            ),
+                          ),
                           if (canQuickLock)
                             const PopupMenuItem<String>(
                               value: 'lock',

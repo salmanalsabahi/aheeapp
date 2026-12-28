@@ -24,7 +24,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _confirmPasswordController = TextEditingController();
 
   bool? _isRegisterModeOverride;
-  AppWorkspace _selectedWorkspace = AppWorkspace.documents;
+  final Set<AppWorkspace> _selectedWorkspaces = {AppWorkspace.documents};
+  AppWorkspace _primaryWorkspace = AppWorkspace.documents;
   bool _obscurePassword = true;
   bool _isSubmitting = false;
   String? _errorMessage;
@@ -40,8 +41,27 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   Color _activeAccentFor(bool isRegisterMode) => isRegisterMode
-      ? WorkspaceRegistry.of(_selectedWorkspace).accentColor
+      ? WorkspaceRegistry.of(_primaryWorkspace).accentColor
       : AppColors.primary;
+
+  void _toggleWorkspace(AppWorkspace ws) {
+    setState(() {
+      if (_selectedWorkspaces.contains(ws)) {
+        if (_selectedWorkspaces.length <= 1) {
+          return;
+        }
+        _selectedWorkspaces.remove(ws);
+        if (_primaryWorkspace == ws) {
+          _primaryWorkspace = _selectedWorkspaces.first;
+        }
+      } else {
+        _selectedWorkspaces.add(ws);
+        if (_selectedWorkspaces.length == 1) {
+          _primaryWorkspace = ws;
+        }
+      }
+    });
+  }
 
   Future<void> _submit(bool isRegisterMode) async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
@@ -53,15 +73,20 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     try {
       final notifier = ref.read(authProvider.notifier);
       if (isRegisterMode) {
+        final orderedEnabled = WorkspaceRegistry.all
+            .map((d) => d.workspace)
+            .where(_selectedWorkspaces.contains)
+            .toList();
         await notifier.register(
           fullName: _fullNameController.text,
           identifier: _identifierController.text,
           phone: _phoneController.text,
           password: _passwordController.text,
-          role: _selectedWorkspace == AppWorkspace.doctor
+          role: orderedEnabled.contains(AppWorkspace.doctor)
               ? UserRole.doctor
               : UserRole.client,
-          initialWorkspace: _selectedWorkspace,
+          initialWorkspace: _primaryWorkspace,
+          enabledWorkspaces: orderedEnabled,
         );
       } else {
         await notifier.login(
@@ -107,24 +132,47 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 children: [
                   Center(
                     child: Container(
-                      width: 64,
-                      height: 64,
+                      width: 68,
+                      height: 68,
                       decoration: BoxDecoration(
-                        color: accent.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(18),
+                        gradient: LinearGradient(
+                          colors: [
+                            accent,
+                            accent.withValues(alpha: 0.78),
+                          ],
+                          begin: Alignment.topRight,
+                          end: Alignment.bottomLeft,
+                        ),
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: accent.withValues(alpha: 0.25),
+                            blurRadius: 14,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
                       ),
                       child: Icon(
                         isRegisterMode
-                            ? Icons.person_add_alt_1_rounded
+                            ? Icons.auto_awesome_mosaic_rounded
                             : Icons.lock_person_rounded,
-                        color: accent,
+                        color: Colors.white,
                         size: 32,
                       ),
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.s16),
+                  const SizedBox(height: AppSpacing.s12),
                   Text(
-                    isRegisterMode ? 'إنشاء حساب جديد' : 'تسجيل الدخول',
+                    'مُنظّم',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: accent,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    isRegisterMode ? 'إنشاء حساب مخصّص' : 'تسجيل الدخول',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
@@ -133,7 +181,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   const SizedBox(height: 6),
                   Text(
                     isRegisterMode
-                        ? 'حساب واحد يفتح كل المساحات: اختر نقطة البداية، ويمكنك التبديل في أي وقت من رأس التطبيق.'
+                        ? 'اختر الأنظمة التي تناسب استخدامك لتظهر لك فقط بدون أي ازدحام، ويمكنك تعديلها لاحقاً من الإعدادات.'
                         : 'أدخل اسم المستخدم أو البريد الإلكتروني وكلمة المرور لفتح حسابك.',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
@@ -192,11 +240,24 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           const SizedBox(height: AppSpacing.s16),
 
                           if (isRegisterMode) ...[
-                            Text(
-                              'نقطة البداية عند الدخول (ويمكنك التبديل بينها دائماً):',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'اختر المساحات التي تحتاجها:',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  '${_selectedWorkspaces.length} مفعّلة',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: accent,
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: AppSpacing.s8),
                             Row(
@@ -212,11 +273,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                       icon: WorkspaceRegistry.all[i].icon,
                                       color:
                                           WorkspaceRegistry.all[i].accentColor,
-                                      selected: _selectedWorkspace ==
-                                          WorkspaceRegistry.all[i].workspace,
-                                      onTap: () => setState(
-                                        () => _selectedWorkspace =
-                                            WorkspaceRegistry.all[i].workspace,
+                                      selected: _selectedWorkspaces.contains(
+                                        WorkspaceRegistry.all[i].workspace,
+                                      ),
+                                      onTap: () => _toggleWorkspace(
+                                        WorkspaceRegistry.all[i].workspace,
                                       ),
                                     ),
                                   ),
@@ -239,17 +300,54 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                       icon: WorkspaceRegistry.all[i].icon,
                                       color:
                                           WorkspaceRegistry.all[i].accentColor,
-                                      selected: _selectedWorkspace ==
-                                          WorkspaceRegistry.all[i].workspace,
-                                      onTap: () => setState(
-                                        () => _selectedWorkspace =
-                                            WorkspaceRegistry.all[i].workspace,
+                                      selected: _selectedWorkspaces.contains(
+                                        WorkspaceRegistry.all[i].workspace,
+                                      ),
+                                      onTap: () => _toggleWorkspace(
+                                        WorkspaceRegistry.all[i].workspace,
                                       ),
                                     ),
                                   ),
                                 ],
                               ],
                             ),
+                            if (_selectedWorkspaces.length > 1) ...[
+                              const SizedBox(height: AppSpacing.s12),
+                              Text(
+                                'الشاشة الافتراضية عند الدخول:',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: WorkspaceRegistry.all
+                                    .where((d) =>
+                                        _selectedWorkspaces.contains(d.workspace))
+                                    .map((d) {
+                                  final isPrimary =
+                                      _primaryWorkspace == d.workspace;
+                                  return ChoiceChip(
+                                    label: Text(
+                                      d.shortTitle,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: isPrimary ? Colors.white : null,
+                                      ),
+                                    ),
+                                    selected: isPrimary,
+                                    selectedColor: d.accentColor,
+                                    onSelected: (_) => setState(
+                                      () => _primaryWorkspace = d.workspace,
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ],
                             const SizedBox(height: AppSpacing.s16),
                           ],
 
@@ -263,8 +361,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                     controller: _fullNameController,
                                     textInputAction: TextInputAction.next,
                                     decoration: InputDecoration(
-                                      labelText: _selectedWorkspace ==
-                                              AppWorkspace.doctor
+                                      labelText: _selectedWorkspaces
+                                              .contains(AppWorkspace.doctor)
                                           ? 'اسم الطبيب أو صاحب الحساب'
                                           : 'الاسم الكامل',
                                       prefixIcon:

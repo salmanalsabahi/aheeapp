@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:aheeapp/app/routes.dart';
+import 'package:aheeapp/core/providers/service_providers.dart';
+import 'package:aheeapp/core/services/ai_assistant_service.dart';
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
 import 'package:aheeapp/core/theme/app_radius.dart';
@@ -9,6 +13,7 @@ import 'package:aheeapp/features/patients/domain/entities/patient.dart';
 import 'package:aheeapp/features/treatment_plans/presentation/widgets/treatment_plan_card.dart';
 import 'package:aheeapp/features/treatments/domain/entities/treatment.dart';
 import 'package:aheeapp/features/treatments/presentation/widgets/renew_treatment_dialog.dart';
+import 'package:aheeapp/features/wathaiqi/data/rx_share_codec.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class PatientDetailsScreen extends ConsumerStatefulWidget {
@@ -24,10 +29,18 @@ class PatientDetailsScreen extends ConsumerStatefulWidget {
 }
 
 class _PatientDetailsScreenState extends ConsumerState<PatientDetailsScreen> {
-  Future<void> _sendWhatsApp(String phone, String patientName) async {
-    final message = Uri.encodeComponent("مرحباً $patientName، نذكرك بأن خطتك العلاجية تنتهي قريباً، يرجى مراجعة العيادة.");
+  bool _summarizing = false;
+
+  Future<void> _sendWhatsApp(
+    String phone,
+    String patientName, {
+    String? customMessage,
+  }) async {
+    final text = customMessage ??
+        "مرحباً $patientName، نذكرك بأن خطتك العلاجية تنتهي قريباً، يرجى مراجعة العيادة.";
+    final message = Uri.encodeComponent(text);
     String formattedPhone = phone.replaceAll(RegExp(r'[^\d+]'), '');
-    
+
     final url = Uri.parse("whatsapp://send?phone=$formattedPhone&text=$message");
     if (await canLaunchUrl(url)) {
       await launchUrl(url);
@@ -38,10 +51,227 @@ class _PatientDetailsScreenState extends ConsumerState<PatientDetailsScreen> {
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('تعذر فتح واتساب، يرجى التأكد من تثبيت التطبيق.')),
+            const SnackBar(
+                content:
+                    Text('تعذر فتح واتساب، يرجى التأكد من تثبيت التطبيق.')),
           );
         }
       }
+    }
+  }
+
+  Future<void> _shareTreatmentForWathaiqi(
+    Treatment treatment,
+    Patient patient,
+  ) async {
+    final msg = RxShareCodec.buildShareMessage(
+      patientName: patient.fullName,
+      drugTitle: treatment.name,
+      dosage: '${treatment.dosage} — ${treatment.frequency}',
+      durationDays: treatment.remainingDays > 0 ? treatment.remainingDays : 7,
+      sourceLabel: 'العيادة',
+    );
+    final phone = patient.phone?.trim() ?? '';
+    if (phone.isNotEmpty) {
+      await _sendWhatsApp(phone, patient.fullName, customMessage: msg);
+    } else {
+      await SharePlus.instance.share(
+        ShareParams(
+          text: msg,
+          subject: 'خطة دوائية وتنبيه — ${treatment.name}',
+        ),
+      );
+    }
+  }
+
+  Future<void> _openAiClinicalSummary(PatientDetailsState data) async {
+    if (_summarizing) return;
+    setState(() => _summarizing = true);
+    try {
+      final firstName =
+          data.patient.fullName.trim().split(RegExp(r'\s+')).first;
+      final plansPayload = data.plans
+          .map((p) => {
+                'title': p.title,
+                'startDate': _formatDate(p.startDate),
+                if (p.endDate != null) 'endDate': _formatDate(p.endDate!),
+              })
+          .toList();
+      final allTreatments = [...data.activeTreatments, ...data.pastTreatments];
+      final treatmentsPayload = allTreatments
+          .map((t) => {
+                'name': t.name,
+                'dosage': t.dosage,
+                'frequency': t.frequency,
+                'status': t.computedStatus.name,
+                'remainingDays': t.remainingDays,
+                'isDispensedToday': t.isDispensedToday,
+              })
+          .toList();
+
+      final summary =
+          await ref.read(aiAssistantServiceProvider).summarizePatient(
+                firstName: firstName.isEmpty ? 'المريض' : firstName,
+                age: data.patient.age,
+                gender: data.patient.gender != null
+                    ? _genderToString(data.patient.gender!)
+                    : null,
+                plans: plansPayload,
+                treatments: treatmentsPayload,
+              );
+
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (ctx) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.auto_awesome_rounded,
+                          color: AppColors.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'ملخص ذكي لحالة $firstName',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'الملخص العلاجي',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primary,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    summary.clinicalSummary,
+                    style: const TextStyle(fontSize: 13.5, height: 1.5),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'الإجراء المقترح الآن',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.statusEndingSoon,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    summary.nextAction,
+                    style: const TextStyle(fontSize: 13.5, height: 1.5),
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.statusActive.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppColors.statusActive.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'رسالة متابعة مقترحة للمريض:',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          summary.patientWhatsAppMessage,
+                          style: const TextStyle(fontSize: 13, height: 1.45),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Clipboard.setData(
+                              ClipboardData(
+                                  text: summary.patientWhatsAppMessage),
+                            );
+                            Navigator.pop(ctx);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('تم نسخ رسالة المتابعة.'),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.copy_outlined, size: 17),
+                          label: const Text('نسخ الرسالة'),
+                        ),
+                      ),
+                      if (data.patient.phone != null &&
+                          data.patient.phone!.trim().isNotEmpty) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.statusActive,
+                            ),
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              _sendWhatsApp(
+                                data.patient.phone!,
+                                data.patient.fullName,
+                                customMessage: summary.patientWhatsAppMessage,
+                              );
+                            },
+                            icon: const Icon(Icons.wechat, size: 18),
+                            label: const Text('إرسال واتساب'),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    } on AiAssistantException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: AppColors.statusExpired,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _summarizing = false);
     }
   }
 
@@ -94,7 +324,7 @@ class _PatientDetailsScreenState extends ConsumerState<PatientDetailsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildPatientInfo(context, data.patient),
+                _buildPatientInfo(context, data),
                 const SizedBox(height: AppSpacing.s24),
                 _buildSectionHeader(
                   context,
@@ -117,14 +347,22 @@ class _PatientDetailsScreenState extends ConsumerState<PatientDetailsScreen> {
                 if (data.activeTreatments.isNotEmpty) ...[
                   _buildSectionHeader(context, title: 'العلاجات النشطة'),
                   const SizedBox(height: AppSpacing.s12),
-                  _buildTreatmentsList(context, data.activeTreatments, patientName: data.patient.fullName),
+                  _buildTreatmentsList(
+                    context,
+                    data.activeTreatments,
+                    patient: data.patient,
+                  ),
                   const SizedBox(height: AppSpacing.s24),
                 ],
 
                 if (data.pastTreatments.isNotEmpty) ...[
                   _buildSectionHeader(context, title: 'العلاجات السابقة'),
                   const SizedBox(height: AppSpacing.s12),
-                  _buildTreatmentsList(context, data.pastTreatments, patientName: data.patient.fullName),
+                  _buildTreatmentsList(
+                    context,
+                    data.pastTreatments,
+                    patient: data.patient,
+                  ),
                 ],
               ],
             ),
@@ -152,7 +390,12 @@ class _PatientDetailsScreenState extends ConsumerState<PatientDetailsScreen> {
     );
   }
 
-  Widget _buildPatientInfo(BuildContext context, Patient patient) {
+  Widget _buildPatientInfo(BuildContext context, PatientDetailsState data) {
+    final patient = data.patient;
+    final hasClinicalData = data.plans.isNotEmpty ||
+        data.activeTreatments.isNotEmpty ||
+        data.pastTreatments.isNotEmpty;
+
     return Container(
       width: double.infinity,
       padding: AppSpacing.edgeInsetsAll16,
@@ -196,7 +439,28 @@ class _PatientDetailsScreenState extends ConsumerState<PatientDetailsScreen> {
               ),
             ],
           ),
-          const Divider(height: 32),
+          if (hasClinicalData) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonalIcon(
+                onPressed: _summarizing ? null : () => _openAiClinicalSummary(data),
+                icon: _summarizing
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.auto_awesome_rounded, size: 18),
+                label: Text(
+                  _summarizing
+                      ? 'جارٍ تلخيص الحالة بالذكاء الاصطناعي...'
+                      : 'ملخص الحالة ورسالة المتابعة (AI)',
+                ),
+              ),
+            ),
+          ],
+          const Divider(height: 28),
           if (patient.phone != null && patient.phone!.isNotEmpty) ...[
             _buildInfoRow(
               context, 
@@ -353,7 +617,12 @@ class _PatientDetailsScreenState extends ConsumerState<PatientDetailsScreen> {
     );
   }
 
-  Widget _buildTreatmentsList(BuildContext context, List<Treatment> treatments, {String? patientName}) {
+  Widget _buildTreatmentsList(
+    BuildContext context,
+    List<Treatment> treatments, {
+    required Patient patient,
+  }) {
+    final patientName = patient.fullName;
     return ListView.separated(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -435,6 +704,19 @@ class _PatientDetailsScreenState extends ConsumerState<PatientDetailsScreen> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              IconButton(
+                tooltip: 'مشاركة تذكير الجرعة للمريض (وثائقي)',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: () => _shareTreatmentForWathaiqi(treatment, patient),
+                icon: const Icon(
+                  Icons.share_outlined,
+                  size: 18,
+                  color: AppColors.primary,
+                ),
+              ),
+              const SizedBox(width: 6),
               if (treatment.computedStatus == TreatmentComputedStatus.active || treatment.computedStatus == TreatmentComputedStatus.endingSoon || treatment.computedStatus == TreatmentComputedStatus.expired) ...[
                   GestureDetector(
                     onTap: () {

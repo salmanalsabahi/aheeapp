@@ -97,6 +97,8 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
   );
   const [newTask, setNewTask] = useState('');
 
+  const [quickSentence, setQuickSentence] = useState('');
+  const [parsingSentence, setParsingSentence] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState('');
   const [formError, setFormError] = useState('');
@@ -156,6 +158,7 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
       if (data.issuer) setIssuer(data.issuer);
       if (data.documentNumber) setDocumentNumber(data.documentNumber);
       if (data.expiryDate) syncGregorianToHijri(data.expiryDate);
+      if (data.reminderTime) setReminderTime(data.reminderTime);
       if (typeof data.estimatedCost === 'number') {
         setEstimatedCost(data.estimatedCost);
       }
@@ -183,6 +186,61 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
     } finally {
       setScanning(false);
       e.target.value = '';
+    }
+  };
+
+  const handleQuickParse = async () => {
+    const clean = quickSentence.trim();
+    if (!clean || parsingSentence) return;
+    setScanError('');
+    setParsingSentence(true);
+    try {
+      const response = await fetch('/api/parse-reminder', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: clean,
+          todayIso: getTodayISO(),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data?.error || 'تعذر تحويل الجملة.');
+      }
+
+      if (data.title) setTitle(data.title);
+      if (data.category) setCategory(data.category);
+      if (data.holder) setHolder(data.holder);
+      if (data.issuer) setIssuer(data.issuer);
+      if (data.documentNumber) setDocumentNumber(data.documentNumber);
+      if (data.expiryDate) syncGregorianToHijri(data.expiryDate);
+      if (data.reminderTime) setReminderTime(data.reminderTime);
+      if (typeof data.estimatedCost === 'number') {
+        setEstimatedCost(data.estimatedCost);
+      }
+      if (data.recurrence) setRecurrence(data.recurrence);
+      if (typeof data.reminderDays === 'number') {
+        setReminderDays(data.reminderDays);
+      }
+      if (data.notes) setNotes(data.notes);
+      if (Array.isArray(data.checklist) && data.checklist.length > 0) {
+        setChecklist(
+          data.checklist.map((label: string, idx: number) => ({
+            id: `ai-txt-${idx}-${Date.now()}`,
+            label,
+            done: false,
+          }))
+        );
+      }
+      onToast('تمت تعبئة الحقول تلقائياً من جملتك.');
+    } catch (err) {
+      setScanError(
+        err instanceof Error
+          ? err.message
+          : 'تعذر تحليل الجملة. يمكنك تعبئة الحقول يدوياً.'
+      );
+    } finally {
+      setParsingSentence(false);
     }
   };
 
@@ -283,23 +341,23 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
         {/* Scrollable Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5">
           <div className="space-y-5">
-            {/* AI Scanner Box */}
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--accent-primary-soft)] p-4">
+            {/* AI Scanner & Quick Natural Language Box */}
+            <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--accent-primary-soft)] p-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-2.5">
                   <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
                   <div>
                     <p className="text-xs font-bold text-[var(--text-primary)]">
-                      القراءة الذكية من صورة الوثيقة أو الفاتورة أو الروشتة
+                      القراءة الذكية من الصورة أو جملة سريعة (AI)
                     </p>
                     <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                      ارفع صورة الوثيقة أو الموعد لاستخراج العنوان، التاريخ (هجري/ميلادي)، والتكلفة تلقائيًا.
+                      امسح صورة الوثيقة/الروشتة أو اكتب جملة مثل «ذكرني بتجديد التأمين بعد شهر بمبلغ 900».
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  disabled={scanning}
+                  disabled={scanning || parsingSentence}
                   onClick={() => scanFileRef.current?.click()}
                   className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[var(--accent-primary-hover)] disabled:opacity-60"
                 >
@@ -323,8 +381,43 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
                   className="hidden"
                 />
               </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  value={quickSentence}
+                  onChange={(e) => setQuickSentence(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleQuickParse();
+                    }
+                  }}
+                  placeholder="أو اكتب جملة: ذكرني بحبة الضغط يومياً الساعة 8 مساءً..."
+                  className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={parsingSentence || scanning || !quickSentence.trim()}
+                  onClick={handleQuickParse}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-primary)] hover:text-white disabled:opacity-50"
+                >
+                  {parsingSentence ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      جارٍ التحويل...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-3.5 w-3.5" />
+                      تحويل لتذكير
+                    </>
+                  )}
+                </button>
+              </div>
+
               {scanError && (
-                <p className="mt-2 text-xs font-medium text-[var(--status-danger)]">
+                <p className="text-xs font-medium text-[var(--status-danger)]">
                   {scanError}
                 </p>
               )}

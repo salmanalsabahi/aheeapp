@@ -233,6 +233,7 @@ class WathaiqiDocument {
   final String? notes;
   final List<WathaiqiChecklistItem> checklist;
   final List<WathaiqiRenewalRecord> history;
+  final String? attachmentPath;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -256,6 +257,7 @@ class WathaiqiDocument {
     this.notes,
     this.checklist = const [],
     this.history = const [],
+    this.attachmentPath,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -384,6 +386,8 @@ class WathaiqiDocument {
     bool clearNotes = false,
     List<WathaiqiChecklistItem>? checklist,
     List<WathaiqiRenewalRecord>? history,
+    String? attachmentPath,
+    bool clearAttachmentPath = false,
     DateTime? updatedAt,
   }) {
     return WathaiqiDocument(
@@ -410,6 +414,9 @@ class WathaiqiDocument {
       notes: clearNotes ? null : (notes ?? this.notes),
       checklist: checklist ?? this.checklist,
       history: history ?? this.history,
+      attachmentPath: clearAttachmentPath
+          ? null
+          : (attachmentPath ?? this.attachmentPath),
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -446,6 +453,7 @@ class WathaiqiDocument {
           jsonEncode(checklist.map((e) => e.toJson()).toList()),
       DatabaseConstants.colHistoryJson:
           jsonEncode(history.map((e) => e.toJson()).toList()),
+      DatabaseConstants.colAttachmentPath: attachmentPath,
       DatabaseConstants.colCreatedAt: createdAt.toIso8601String(),
       DatabaseConstants.colUpdatedAt: updatedAt.toIso8601String(),
     };
@@ -510,6 +518,11 @@ class WathaiqiDocument {
       notes: map[DatabaseConstants.colNotes] as String?,
       checklist: parsedChecklist,
       history: parsedHistory,
+      attachmentPath:
+          (map[DatabaseConstants.colAttachmentPath] as String?)?.trim().isEmpty ==
+                  true
+              ? null
+              : map[DatabaseConstants.colAttachmentPath] as String?,
       createdAt: DateTime.parse(map[DatabaseConstants.colCreatedAt] as String),
       updatedAt: DateTime.parse(map[DatabaseConstants.colUpdatedAt] as String),
     );

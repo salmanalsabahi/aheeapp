@@ -7,10 +7,16 @@ import 'package:path_provider/path_provider.dart';
 import '../../data/models/backup_snapshot.dart';
 import '../../features/patients/domain/entities/patient.dart';
 import '../../features/patients/domain/repositories/patient_repository.dart';
+import '../../features/pharmacist/data/repositories/pharmacist_repository.dart';
+import '../../features/pharmacist/domain/entities/pharmacy_models.dart';
+import '../../features/time_management/data/repositories/time_management_repository.dart';
+import '../../features/time_management/domain/entities/time_management_models.dart';
 import '../../features/treatment_plans/domain/entities/treatment_plan.dart';
 import '../../features/treatment_plans/domain/repositories/treatment_plan_repository.dart';
 import '../../features/treatments/domain/entities/treatment.dart';
 import '../../features/treatments/domain/repositories/treatment_repository.dart';
+import '../../features/wathaiqi/data/repositories/wathaiqi_repository.dart';
+import '../../features/wathaiqi/domain/entities/wathaiqi_document.dart';
 
 /// How an imported snapshot is applied on top of the existing database.
 enum BackupImportMode {
@@ -27,16 +33,19 @@ class BackupImportResult {
   final int patients;
   final int plans;
   final int treatments;
+  final int workspaceRecords;
   final BackupImportMode mode;
 
   BackupImportResult({
     required this.patients,
     required this.plans,
     required this.treatments,
+    this.workspaceRecords = 0,
     required this.mode,
   });
 
   int get total => patients + plans + treatments;
+  int get totalAll => total + workspaceRecords;
 }
 
 /// Exports and imports the whole dataset as a JSON file.
@@ -47,6 +56,10 @@ class BackupService {
   final PatientRepository _patientRepository;
   final TreatmentPlanRepository _planRepository;
   final TreatmentRepository _treatmentRepository;
+  final WathaiqiRepository? _wathaiqiRepository;
+  final PharmacistRepository? _pharmacistRepository;
+  final TimeManagementRepository? _timeManagementRepository;
+  final String? Function()? _activeUserIdReader;
 
   /// Number of automatic snapshots kept on disk.
   static const int maxAutoSnapshots = 5;
@@ -55,8 +68,15 @@ class BackupService {
   BackupService(
     this._patientRepository,
     this._planRepository,
-    this._treatmentRepository,
-  );
+    this._treatmentRepository, {
+    WathaiqiRepository? wathaiqiRepository,
+    PharmacistRepository? pharmacistRepository,
+    TimeManagementRepository? timeManagementRepository,
+    String? Function()? activeUserIdReader,
+  })  : _wathaiqiRepository = wathaiqiRepository,
+        _pharmacistRepository = pharmacistRepository,
+        _timeManagementRepository = timeManagementRepository,
+        _activeUserIdReader = activeUserIdReader;
 
   /// Imports a snapshot from an external file picked by the user.
   Future<BackupImportResult> importFromFile(
@@ -83,12 +103,54 @@ class BackupService {
     final plans = await _planRepository.getAllPlans();
     final treatments = await _treatmentRepository.getAllTreatments();
 
+    Map<String, dynamic>? workspaceData;
+    final userId = _activeUserIdReader?.call();
+    if (userId != null && userId.isNotEmpty) {
+      final wathaiqiDocs = _wathaiqiRepository != null
+          ? await _wathaiqiRepository.getDocumentsByUser(userId)
+          : const <WathaiqiDocument>[];
+      final pharmacyDrugs = _pharmacistRepository != null
+          ? await _pharmacistRepository.getDrugs(userId)
+          : const <PharmacyDrugItem>[];
+      final pharmacyDispenses = _pharmacistRepository != null
+          ? await _pharmacistRepository.getDispenses(userId)
+          : const <DispenseRecord>[];
+      final timeTasks = _timeManagementRepository != null
+          ? await _timeManagementRepository.getTasks(userId)
+          : const <TimeTaskItem>[];
+      final timeFocusStats = _timeManagementRepository != null
+          ? await _timeManagementRepository.getAllFocusStats(userId)
+          : const <TimeFocusStats>[];
+
+      if (wathaiqiDocs.isNotEmpty ||
+          pharmacyDrugs.isNotEmpty ||
+          pharmacyDispenses.isNotEmpty ||
+          timeTasks.isNotEmpty ||
+          timeFocusStats.isNotEmpty) {
+        workspaceData = {
+          'wathaiqiDocuments': wathaiqiDocs.map((d) => d.toDbMap()).toList(),
+          'pharmacyDrugs': pharmacyDrugs.map((d) => d.toJson()).toList(),
+          'pharmacyDispenses':
+              pharmacyDispenses.map((d) => d.toJson()).toList(),
+          'timeTasks': timeTasks.map((t) => t.toJson()).toList(),
+          'timeFocusStats': timeFocusStats
+              .map((s) => {
+                    'statsDate': s.statsDate,
+                    'completedSessions': s.completedSessions,
+                    'focusedMinutes': s.focusedMinutes,
+                  })
+              .toList(),
+        };
+      }
+    }
+
     return BackupSnapshot(
       version: currentBackupVersion,
       exportedAt: DateTime.now(),
       patients: patients,
       plans: plans,
       treatments: treatments,
+      workspaceData: workspaceData,
     );
   }
 
@@ -124,8 +186,10 @@ class BackupService {
     BackupSnapshot snapshot, {
     BackupImportMode mode = BackupImportMode.merge,
   }) async {
+    final userId = _activeUserIdReader?.call();
+
     if (mode == BackupImportMode.replace) {
-      await _deleteAll();
+      await _deleteAll(userId: userId);
     }
 
     for (final patient in snapshot.patients) {
@@ -138,10 +202,92 @@ class BackupService {
       await _upsertTreatment(treatment);
     }
 
+    int workspaceImported = 0;
+    final workspaceData = snapshot.workspaceData;
+    if (userId != null && userId.isNotEmpty && workspaceData != null) {
+      final rawDocs = workspaceData['wathaiqiDocuments'];
+      if (_wathaiqiRepository != null && rawDocs is List) {
+        final docsToInsert = <WathaiqiDocument>[];
+        for (final raw in rawDocs.whereType<Map>()) {
+          final map = Map<String, dynamic>.from(raw);
+          map['user_id'] = userId;
+          map['created_at'] ??= DateTime.now().toIso8601String();
+          map['updated_at'] ??= DateTime.now().toIso8601String();
+          if ((map['id'] as String?)?.isNotEmpty == true) {
+            docsToInsert.add(WathaiqiDocument.fromDbMap(map));
+          }
+        }
+        if (docsToInsert.isNotEmpty) {
+          await _wathaiqiRepository.insertBatch(docsToInsert);
+          workspaceImported += docsToInsert.length;
+        }
+      }
+
+      final rawDrugs = workspaceData['pharmacyDrugs'];
+      if (_pharmacistRepository != null && rawDrugs is List) {
+        for (final raw in rawDrugs.whereType<Map>()) {
+          final item = PharmacyDrugItem.fromJson(
+            Map<String, dynamic>.from(raw),
+          );
+          if (item.id.isNotEmpty) {
+            await _pharmacistRepository.upsertDrug(userId, item);
+            workspaceImported++;
+          }
+        }
+      }
+
+      final rawDispenses = workspaceData['pharmacyDispenses'];
+      if (_pharmacistRepository != null && rawDispenses is List) {
+        for (final raw in rawDispenses.whereType<Map>()) {
+          final record = DispenseRecord.fromJson(
+            Map<String, dynamic>.from(raw),
+          );
+          if (record.id.isNotEmpty) {
+            await _pharmacistRepository.upsertDispense(userId, record);
+            workspaceImported++;
+          }
+        }
+      }
+
+      final rawTasks = workspaceData['timeTasks'];
+      if (_timeManagementRepository != null && rawTasks is List) {
+        for (final raw in rawTasks.whereType<Map>()) {
+          final task = TimeTaskItem.fromJson(
+            Map<String, dynamic>.from(raw),
+          );
+          if (task.id.isNotEmpty) {
+            await _timeManagementRepository.upsertTask(userId, task);
+            workspaceImported++;
+          }
+        }
+      }
+
+      final rawStats = workspaceData['timeFocusStats'];
+      if (_timeManagementRepository != null && rawStats is List) {
+        for (final raw in rawStats.whereType<Map>()) {
+          final map = Map<String, dynamic>.from(raw);
+          final statsDate = map['statsDate'] as String? ?? '';
+          if (statsDate.isNotEmpty) {
+            await _timeManagementRepository.upsertFocusStats(
+              userId,
+              TimeFocusStats(
+                statsDate: statsDate,
+                completedSessions:
+                    (map['completedSessions'] as num?)?.toInt() ?? 0,
+                focusedMinutes: (map['focusedMinutes'] as num?)?.toInt() ?? 0,
+              ),
+            );
+            workspaceImported++;
+          }
+        }
+      }
+    }
+
     return BackupImportResult(
       patients: snapshot.patients.length,
       plans: snapshot.plans.length,
       treatments: snapshot.treatments.length,
+      workspaceRecords: workspaceImported,
       mode: mode,
     );
   }
@@ -180,7 +326,7 @@ class BackupService {
     }
   }
 
-  Future<void> _deleteAll() async {
+  Future<void> _deleteAll({String? userId}) async {
     final treatments = await _treatmentRepository.getAllTreatments();
     for (final t in treatments) {
       await _treatmentRepository.deleteTreatment(t.id);
@@ -194,6 +340,18 @@ class BackupService {
     final patients = await _patientRepository.getAllPatients();
     for (final patient in patients) {
       await _patientRepository.deletePatient(patient.id);
+    }
+
+    if (userId != null && userId.isNotEmpty) {
+      if (_wathaiqiRepository != null) {
+        await _wathaiqiRepository.deleteAllForUser(userId);
+      }
+      if (_pharmacistRepository != null) {
+        await _pharmacistRepository.deleteAllForUser(userId);
+      }
+      if (_timeManagementRepository != null) {
+        await _timeManagementRepository.deleteAllForUser(userId);
+      }
     }
   }
 

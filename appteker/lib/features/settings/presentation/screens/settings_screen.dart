@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aheeapp/core/widgets/exit_confirmation_dialog.dart';
+import 'package:aheeapp/core/workspaces/workspace_manager_sheet.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import '../../../../core/constants/notification_sounds.dart';
 import '../providers/settings_provider.dart';
 import '../widgets/notification_sound_picker_sheet.dart';
 import '../widgets/settings_section_title.dart';
 import '../widgets/backup_settings_section.dart';
+import '../widgets/battery_optimization_tile.dart';
 import '../widgets/app_lock_settings_section.dart';
 import '../../../../core/providers/theme_provider.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -181,6 +183,7 @@ class SettingsScreen extends ConsumerWidget {
               },
             ),
           ),
+          const BatteryOptimizationTile(),
           const SizedBox(height: AppSpacing.s32),
           const Divider(),
           const SizedBox(height: AppSpacing.s16),
@@ -193,7 +196,28 @@ class SettingsScreen extends ConsumerWidget {
 
           const AppLockSettingsSection(),
 
-          const SizedBox(height: AppSpacing.s32),
+          const SizedBox(height: AppSpacing.s24),
+          const Divider(),
+          const SizedBox(height: AppSpacing.s16),
+
+          const SettingsSectionTitle('المساحات والخصوصية'),
+          const SizedBox(height: AppSpacing.s8),
+          ListTile(
+            leading: const Icon(Icons.tune_rounded, color: AppColors.primary),
+            title: const Text('تخصيص المساحات الظاهرة'),
+            subtitle: const Text('إظهار أو إخفاء وثائقي والعيادة والصيدلي وإدارة الوقت'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => showWorkspaceManagerSheet(context, ref),
+          ),
+          ListTile(
+            leading: const Icon(Icons.verified_user_outlined, color: AppColors.primary),
+            title: const Text('عن التطبيق والخصوصية'),
+            subtitle: const Text('تفاصيل الحفظ المحلي والنسخ الاحتياطي والأذونات'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => showPrivacyAndAboutDialog(context),
+          ),
+
+          const SizedBox(height: AppSpacing.s24),
           const Divider(),
           const SizedBox(height: AppSpacing.s16),
 

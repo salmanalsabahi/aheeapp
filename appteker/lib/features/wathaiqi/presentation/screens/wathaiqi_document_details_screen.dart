@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -401,6 +403,110 @@ class _WathaiqiDocumentDetailsScreenState
                 padding: const EdgeInsets.all(14),
                 child: Text(doc.notes!),
               ),
+            ),
+          ],
+
+          if (doc.attachmentPath != null && doc.attachmentPath!.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.s16),
+            Text(
+              'الصورة المرفقة',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 6),
+            Card(
+              elevation: 0,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: Colors.grey.withValues(alpha: 0.25)),
+              ),
+              child: File(doc.attachmentPath!).existsSync()
+                  ? InkWell(
+                      onTap: () => showDialog<void>(
+                        context: context,
+                        builder: (ctx) => Dialog(
+                          insetPadding: const EdgeInsets.all(16),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AppBar(
+                                title: Text(doc.title),
+                                automaticallyImplyLeading: false,
+                                actions: [
+                                  IconButton(
+                                    onPressed: () => Navigator.pop(ctx),
+                                    icon: const Icon(Icons.close),
+                                  ),
+                                ],
+                              ),
+                              Flexible(
+                                child: InteractiveViewer(
+                                  child: Image.file(File(doc.attachmentPath!)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      child: Stack(
+                        alignment: Alignment.bottomLeft,
+                        children: [
+                          Image.file(
+                            File(doc.attachmentPath!),
+                            width: double.infinity,
+                            height: 190,
+                            fit: BoxFit.cover,
+                          ),
+                          Container(
+                            margin: const EdgeInsets.all(10),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.zoom_in,
+                                    color: Colors.white, size: 16),
+                                SizedBox(width: 4),
+                                Text(
+                                  'اضغط للتكبير',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Icon(Icons.image_not_supported_outlined,
+                              color: AppColors.textSecondary),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'ملف الصورة غير موجود على هذا الجهاز.',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
             ),
           ],
 

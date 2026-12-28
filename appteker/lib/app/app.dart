@@ -58,7 +58,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
 
     return MaterialApp(
       navigatorKey: navigatorKey,
-      title: 'إدارة المرضى والعلاجات',
+      title: 'مُنظّم — وثائقي وعيادتي',
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: themeMode,

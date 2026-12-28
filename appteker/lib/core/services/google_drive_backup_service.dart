@@ -105,8 +105,8 @@ class GoogleDriveBackupService {
       $fields: 'files(id, name, modifiedTime, size, description)',
     );
 
-    final description = 'نسخة احتياطية لتطبيق عاهد الشاوش '
-        '(${snapshot.totalRecords} سجل) - '
+    final description = 'نسخة احتياطية شاملة لتطبيق مُنظّم '
+        '(${snapshot.totalAllRecords} سجل) - '
         'بتاريخ ${snapshot.exportedAt.toLocal()}';
 
     drive.File uploadedFile;

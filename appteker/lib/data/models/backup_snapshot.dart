@@ -19,6 +19,7 @@ class BackupSnapshot {
   final List<Patient> patients;
   final List<TreatmentPlan> plans;
   final List<Treatment> treatments;
+  final Map<String, dynamic>? workspaceData;
 
   BackupSnapshot({
     required this.version,
@@ -26,9 +27,29 @@ class BackupSnapshot {
     required this.patients,
     required this.plans,
     required this.treatments,
+    this.workspaceData,
   });
 
   int get totalRecords => patients.length + plans.length + treatments.length;
+
+  int get workspaceRecordCount {
+    final data = workspaceData;
+    if (data == null) return 0;
+    int count = 0;
+    for (final key in const [
+      'wathaiqiDocuments',
+      'pharmacyDrugs',
+      'pharmacyDispenses',
+      'timeTasks',
+      'timeFocusStats',
+    ]) {
+      final list = data[key];
+      if (list is List) count += list.length;
+    }
+    return count;
+  }
+
+  int get totalAllRecords => totalRecords + workspaceRecordCount;
 
   Map<String, dynamic> toJson() {
     return {
@@ -37,6 +58,8 @@ class BackupSnapshot {
       'patients': patients.map(PatientMapper.toMap).toList(),
       'treatmentPlans': plans.map(TreatmentPlanMapper.toMap).toList(),
       'treatments': treatments.map(TreatmentMapper.toMap).toList(),
+      if (workspaceData != null && workspaceData!.isNotEmpty)
+        'workspaceData': workspaceData,
     };
   }
 
@@ -81,6 +104,10 @@ class BackupSnapshot {
           .whereType<Map<String, dynamic>>()
           .map(TreatmentMapper.fromMap)
           .toList();
+      final rawWorkspace = json['workspaceData'];
+      final Map<String, dynamic>? workspaceData = rawWorkspace is Map
+          ? Map<String, dynamic>.from(rawWorkspace)
+          : null;
 
       return BackupSnapshot(
         version: version,
@@ -88,6 +115,7 @@ class BackupSnapshot {
         patients: patients,
         plans: plans,
         treatments: treatments,
+        workspaceData: workspaceData,
       );
     } catch (e) {
       throw const BackupFormatException('تعذر قراءة محتوى النسخة الاحتياطية.');

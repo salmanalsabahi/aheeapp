@@ -1,0 +1,101 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:aheeapp/core/providers/database_provider.dart';
+import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
+import 'package:aheeapp/features/pharmacist/data/repositories/pharmacist_repository.dart';
+import 'package:aheeapp/features/pharmacist/domain/entities/pharmacy_models.dart';
+import 'package:aheeapp/features/settings/presentation/providers/settings_provider.dart';
+
+final pharmacistRepositoryProvider = Provider<PharmacistRepository>((ref) {
+  return PharmacistRepository(ref.watch(databaseProvider));
+});
+
+class PharmacistWorkspaceData {
+  final List<PharmacyDrugItem> drugs;
+  final List<DispenseRecord> dispenses;
+
+  const PharmacistWorkspaceData({
+    this.drugs = const [],
+    this.dispenses = const [],
+  });
+}
+
+final pharmacistWorkspaceProvider =
+    AsyncNotifierProvider<PharmacistWorkspaceNotifier, PharmacistWorkspaceData>(
+  PharmacistWorkspaceNotifier.new,
+);
+
+class PharmacistWorkspaceNotifier
+    extends AsyncNotifier<PharmacistWorkspaceData> {
+  String? get _currentUserId => ref.watch(authProvider).asData?.value?.id;
+
+  @override
+  Future<PharmacistWorkspaceData> build() async {
+    final userId = _currentUserId;
+    if (userId == null) {
+      return const PharmacistWorkspaceData();
+    }
+    final repo = ref.read(pharmacistRepositoryProvider);
+    final prefs = ref.read(sharedPreferencesProvider);
+    await repo.migrateFromPrefsIfNeeded(userId, prefs);
+    return _fetchForUser(userId);
+  }
+
+  Future<PharmacistWorkspaceData> _fetchForUser(String userId) async {
+    final repo = ref.read(pharmacistRepositoryProvider);
+    final drugs = await repo.getDrugs(userId);
+    final dispenses = await repo.getDispenses(userId);
+    drugs.sort((a, b) => a.daysRemaining.compareTo(b.daysRemaining));
+    return PharmacistWorkspaceData(drugs: drugs, dispenses: dispenses);
+  }
+
+  Future<void> _reload(String userId) async {
+    state = AsyncValue.data(await _fetchForUser(userId));
+  }
+
+  Future<void> upsertDrug(PharmacyDrugItem item) async {
+    final userId = ref.read(authProvider).asData?.value?.id;
+    if (userId == null) return;
+    await ref.read(pharmacistRepositoryProvider).upsertDrug(userId, item);
+    await _reload(userId);
+  }
+
+  Future<void> adjustStock(String drugId, int delta) async {
+    final userId = ref.read(authProvider).asData?.value?.id;
+    if (userId == null) return;
+    await ref
+        .read(pharmacistRepositoryProvider)
+        .adjustDrugStock(userId, drugId, delta);
+    await _reload(userId);
+  }
+
+  Future<void> deleteDrug(String drugId) async {
+    final userId = ref.read(authProvider).asData?.value?.id;
+    if (userId == null) return;
+    await ref.read(pharmacistRepositoryProvider).deleteDrug(userId, drugId);
+    await _reload(userId);
+  }
+
+  Future<void> recordDispense(
+    DispenseRecord record, {
+    bool deductFromStock = false,
+  }) async {
+    final userId = ref.read(authProvider).asData?.value?.id;
+    if (userId == null) return;
+    await ref.read(pharmacistRepositoryProvider).recordDispense(
+          userId,
+          record,
+          deductFromStock: deductFromStock,
+        );
+    await _reload(userId);
+  }
+
+  Future<void> deleteDispense(String recordId) async {
+    final userId = ref.read(authProvider).asData?.value?.id;
+    if (userId == null) return;
+    await ref
+        .read(pharmacistRepositoryProvider)
+        .deleteDispense(userId, recordId);
+    await _reload(userId);
+  }
+}

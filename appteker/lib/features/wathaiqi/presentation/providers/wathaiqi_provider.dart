@@ -8,6 +8,7 @@ import 'package:aheeapp/core/services/local_notification_service.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import 'package:aheeapp/features/settings/presentation/providers/settings_provider.dart';
 import 'package:aheeapp/features/wathaiqi/data/repositories/wathaiqi_repository.dart';
+import 'package:aheeapp/features/wathaiqi/data/wathaiqi_attachment_storage.dart';
 import 'package:aheeapp/features/wathaiqi/data/wathaiqi_presets.dart';
 import 'package:aheeapp/features/wathaiqi/domain/entities/wathaiqi_document.dart';
 
@@ -423,6 +424,7 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
     required WathaiqiRecurrence recurrence,
     String? notes,
     List<WathaiqiChecklistItem> checklist = const [],
+    String? attachmentPath,
   }) async {
     final user = ref.read(authProvider).asData?.value;
     if (user == null) return;
@@ -454,6 +456,8 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
       notes: notes?.trim().isEmpty == true ? null : notes?.trim(),
       checklist: checklist,
       history: const [],
+      attachmentPath:
+          attachmentPath?.trim().isEmpty == true ? null : attachmentPath?.trim(),
       createdAt: now,
       updatedAt: now,
     );
@@ -475,6 +479,14 @@ class WathaiqiDocumentsNotifier extends AsyncNotifier<List<WathaiqiDocument>> {
   Future<void> deleteDocument(String docId) async {
     final user = ref.read(authProvider).asData?.value;
     if (user == null) return;
+    final currentDocs = state.asData?.value ?? const <WathaiqiDocument>[];
+    for (final doc in currentDocs) {
+      if (doc.id == docId) {
+        await WathaiqiAttachmentStorage.deleteAttachmentIfManaged(
+          doc.attachmentPath,
+        );
+      }
+    }
     await ref.read(wathaiqiRepositoryProvider).deleteDocument(docId, user.id);
     await reload();
   }

@@ -141,6 +141,35 @@ void main() {
       expect(restored.totalRecords, 3);
     });
 
+    test('round-trips workspaceData without breaking clinic totalRecords', () {
+      final snapshot = BackupSnapshot(
+        version: currentBackupVersion,
+        exportedAt: DateTime(2025, 1, 15, 9, 0),
+        patients: [buildPatient('p1', 'أحمد')],
+        plans: const [],
+        treatments: const [],
+        workspaceData: {
+          'wathaiqiDocuments': [
+            {'id': 'd1', 'title': 'جواز السفر'}
+          ],
+          'pharmacyDrugs': [
+            {'id': 'drug1', 'tradeName': 'Panadol'}
+          ],
+          'timeTasks': [
+            {'id': 'task1', 'title': 'مراجعة ملفات'}
+          ],
+        },
+      );
+
+      final json = jsonDecode(jsonEncode(snapshot.toJson())) as Map<String, dynamic>;
+      final restored = BackupSnapshot.fromJson(json);
+
+      expect(restored.totalRecords, 1);
+      expect(restored.workspaceRecordCount, 3);
+      expect(restored.totalAllRecords, 4);
+      expect((restored.workspaceData!['timeTasks'] as List).first['title'], 'مراجعة ملفات');
+    });
+
     test('rejects a payload that is not a backup', () {
       expect(
         () => BackupSnapshot.fromJson({'foo': 'bar'}),

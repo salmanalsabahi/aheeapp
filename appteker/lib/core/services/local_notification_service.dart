@@ -4,7 +4,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
-import '../../../app/routes.dart';
+import '../../app/routes.dart';
 import '../constants/notification_sounds.dart';
 
 class LocalNotificationService {

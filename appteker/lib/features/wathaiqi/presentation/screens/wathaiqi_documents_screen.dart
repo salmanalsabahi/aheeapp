@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
+import 'package:aheeapp/features/wathaiqi/data/rx_share_codec.dart';
 import 'package:aheeapp/features/wathaiqi/data/wathaiqi_presets.dart';
 import 'package:aheeapp/features/wathaiqi/domain/entities/wathaiqi_document.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/providers/wathaiqi_provider.dart';
@@ -23,6 +25,189 @@ class _WathaiqiDocumentsScreenState
   String _query = '';
   WathaiqiCategory? _categoryFilter;
 
+  Future<void> _showImportRxDialog() async {
+    final pasteCtrl = TextEditingController();
+    RxSharePayload? parsed = null;
+    TimeOfDay chosenTime = const TimeOfDay(hour: 9, minute: 0);
+
+    try {
+      final clip = await Clipboard.getData(Clipboard.kTextPlain);
+      final clipText = clip?.text ?? '';
+      final fromClip = RxShareCodec.tryParseFromText(clipText);
+      if (fromClip != null) {
+        pasteCtrl.text = clipText;
+        parsed = fromClip;
+        final parts = fromClip.reminderTime.split(':');
+        if (parts.length == 2) {
+          chosenTime = TimeOfDay(
+            hour: int.tryParse(parts[0]) ?? 9,
+            minute: int.tryParse(parts[1]) ?? 0,
+          );
+        }
+      }
+    } catch (_) {}
+
+    if (!mounted) {
+      pasteCtrl.dispose();
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return AlertDialog(
+            title: const Text('استيراد وصفة علاجية'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'الصق الرسالة المرسلة من الطبيب أو الصيدلي لإضافتها تلقائياً لتنبيهاتك اليومية:',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: pasteCtrl,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      hintText: 'الصق رسالة الوصفة أو رمز WATHAIQI_RX_V1:...',
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (val) {
+                      final next = RxShareCodec.tryParseFromText(val);
+                      setDialogState(() {
+                        parsed = next;
+                        if (next != null) {
+                          final parts = next.reminderTime.split(':');
+                          if (parts.length == 2) {
+                            chosenTime = TimeOfDay(
+                              hour: int.tryParse(parts[0]) ?? 9,
+                              minute: int.tryParse(parts[1]) ?? 0,
+                            );
+                          }
+                        }
+                      });
+                    },
+                  ),
+                  if (parsed != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: wathaiqiPrimaryColor.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: wathaiqiPrimaryColor.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'الدواء: ${parsed!.title}',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          if (parsed!.dosage.isNotEmpty)
+                            Text('الجرعة: ${parsed!.dosage}',
+                                style: const TextStyle(fontSize: 12.5)),
+                          Text(
+                            'المدة: ${parsed!.durationDays} أيام · المصدر: ${parsed!.sourceLabel}',
+                            style: const TextStyle(fontSize: 12.5),
+                          ),
+                          const SizedBox(height: 6),
+                          InkWell(
+                            onTap: () async {
+                              final picked = await showTimePicker(
+                                context: ctx,
+                                initialTime: chosenTime,
+                              );
+                              if (picked != null) {
+                                setDialogState(() => chosenTime = picked);
+                              }
+                            },
+                            child: Row(
+                              children: [
+                                const Icon(Icons.access_time,
+                                    size: 16, color: wathaiqiPrimaryColor),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'وقت التنبيه: ${chosenTime.format(ctx)} (اضغط للتغيير)',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: wathaiqiPrimaryColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed:
+                    parsed == null ? null : () => Navigator.pop(ctx, true),
+                style: FilledButton.styleFrom(
+                  backgroundColor: wathaiqiPrimaryColor,
+                ),
+                child: const Text('إضافة للتنبيهات'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    if (confirmed == true && parsed != null) {
+      final hh = chosenTime.hour.toString().padLeft(2, '0');
+      final mm = chosenTime.minute.toString().padLeft(2, '0');
+      await ref.read(wathaiqiDocumentsProvider.notifier).addDocument(
+            title: parsed!.title,
+            category: WathaiqiCategory.health,
+            holder: 'شخصي',
+            documentNumber: parsed!.dosage,
+            issuer: parsed!.sourceLabel,
+            expiryDate: DateTime.now(),
+            reminderTime: '$hh:$mm',
+            reminderEnabled: true,
+            reminderDays: 0,
+            estimatedCost: 0,
+            latePenalty: 0,
+            recurrence: WathaiqiRecurrence.daily,
+            notes:
+                'وصفة مستوردة (${parsed!.sourceLabel}) لمدة ${parsed!.durationDays} أيام.',
+            checklist: [
+              WathaiqiChecklistItem(
+                id: 'rx_${DateTime.now().millisecondsSinceEpoch}',
+                label: 'إتمام الكورس العلاجي (${parsed!.durationDays} أيام)',
+                done: false,
+              ),
+            ],
+          );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✓ تم إضافة «${parsed!.title}» للتنبيهات اليومية'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    }
+
+    pasteCtrl.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final docsAsync = ref.watch(wathaiqiDocumentsProvider);
@@ -32,6 +217,13 @@ class _WathaiqiDocumentsScreenState
     return Scaffold(
       appBar: AppBar(
         title: const Text('الوثائق والالتزامات'),
+        actions: [
+          TextButton.icon(
+            onPressed: _showImportRxDialog,
+            icon: const Icon(Icons.medication_outlined, size: 18),
+            label: const Text('استيراد وصفة'),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: wathaiqiPrimaryColor,

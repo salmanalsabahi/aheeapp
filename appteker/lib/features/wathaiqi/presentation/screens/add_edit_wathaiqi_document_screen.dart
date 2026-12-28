@@ -1,9 +1,16 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:aheeapp/core/providers/service_providers.dart';
+import 'package:aheeapp/core/services/ai_assistant_service.dart';
+import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
 import 'package:aheeapp/features/wathaiqi/data/hijri_converter.dart';
+import 'package:aheeapp/features/wathaiqi/data/wathaiqi_attachment_storage.dart';
 import 'package:aheeapp/features/wathaiqi/domain/entities/wathaiqi_document.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/providers/wathaiqi_provider.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_main_layout_screen.dart';
@@ -37,6 +44,7 @@ class _AddEditWathaiqiDocumentScreenState
   late final TextEditingController _urlController;
   late final TextEditingController _notesController;
   final TextEditingController _newTaskController = TextEditingController();
+  final TextEditingController _aiSentenceController = TextEditingController();
 
   late WathaiqiCategory _category;
   late WathaiqiRecurrence _recurrence;
@@ -45,11 +53,13 @@ class _AddEditWathaiqiDocumentScreenState
   late bool _reminderEnabled;
   late bool _useCustomReminderTime;
   late List<WathaiqiChecklistItem> _checklist;
+  String? _attachmentPath;
   bool _useHijriInput = false;
   int _hYear = 1447;
   int _hMonth = 1;
   int _hDay = 1;
   bool _saving = false;
+  bool _aiBusy = false;
 
   bool get _isEditing => widget.existingDoc != null;
 
@@ -111,6 +121,7 @@ class _AddEditWathaiqiDocumentScreenState
     _hYear = hParts.year;
     _hMonth = hParts.month;
     _hDay = hParts.day;
+    _attachmentPath = doc?.attachmentPath;
     if (doc != null) {
       _checklist = List<WathaiqiChecklistItem>.from(doc.checklist);
     } else {
@@ -131,7 +142,182 @@ class _AddEditWathaiqiDocumentScreenState
     _urlController.dispose();
     _notesController.dispose();
     _newTaskController.dispose();
+    _aiSentenceController.dispose();
     super.dispose();
+  }
+
+  void _applyAiResult(AiParsedDocument parsed) {
+    final wSettings = ref.read(wathaiqiSettingsProvider);
+    setState(() {
+      if (parsed.title.isNotEmpty) {
+        _titleController.text = parsed.title;
+      }
+      _category = parsed.category;
+      if (parsed.holder.isNotEmpty) {
+        _holderController.text = parsed.holder;
+      }
+      if (parsed.issuer.isNotEmpty) {
+        _issuerController.text = parsed.issuer;
+      }
+      if (parsed.documentNumber.isNotEmpty) {
+        _numberController.text = parsed.documentNumber;
+      }
+      if (parsed.expiryDate != null) {
+        _expiryDate = parsed.expiryDate!;
+        final hp = gregorianToHijri(_expiryDate);
+        _hYear = hp.year;
+        _hMonth = hp.month;
+        _hDay = hp.day;
+      }
+      if (parsed.reminderTime.isNotEmpty) {
+        _reminderEnabled = true;
+        _useCustomReminderTime = true;
+        _reminderTime = _parseTimeOfDay(parsed.reminderTime, wSettings);
+      }
+      _estimatedCostApply(parsed.estimatedCost);
+      _recurrence = parsed.recurrence;
+      _reminderController.text = '${parsed.reminderDays}';
+      if (parsed.notes.isNotEmpty) {
+        _notesController.text = parsed.notes;
+      }
+      if (parsed.checklist.isNotEmpty) {
+        _checklist = parsed.checklist
+            .map(
+              (label) => WathaiqiChecklistItem(
+                id: _uuid.v4(),
+                label: label,
+                done: false,
+              ),
+            )
+            .toList();
+      }
+    });
+  }
+
+  void _estimatedCostApply(double cost) {
+    if (cost >= 0) {
+      _costController.text = '${cost.round()}';
+    }
+  }
+
+  String _mimeFromExtension(String? ext) {
+    switch (ext?.toLowerCase()) {
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      default:
+        return 'image/jpeg';
+    }
+  }
+
+  Future<void> _pickAttachmentImage({required bool scanWithAi}) async {
+    if (_aiBusy) return;
+    try {
+      final files = await FilePicker.pickFiles(type: FileType.image);
+      if (files.isEmpty) return;
+
+      final picked = files.first;
+      final bytes = await picked.readAsBytes();
+      if (bytes.lengthInBytes > 6 * 1024 * 1024) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('حجم الصورة يتجاوز 6 ميجابايت. اختر صورة أصغر.'),
+            ),
+          );
+        }
+        return;
+      }
+
+      final ext = picked.name.contains('.')
+          ? picked.name.split('.').last
+          : 'jpg';
+      final savedPath = await WathaiqiAttachmentStorage.saveImageBytes(
+        bytes,
+        extension: ext,
+      );
+      if (_attachmentPath != null &&
+          _attachmentPath != widget.existingDoc?.attachmentPath) {
+        await WathaiqiAttachmentStorage.deleteAttachmentIfManaged(
+          _attachmentPath,
+        );
+      }
+      setState(() => _attachmentPath = savedPath);
+
+      if (!scanWithAi) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('تم إرفاق صورة الوثيقة محلياً.')),
+          );
+        }
+        return;
+      }
+
+      setState(() => _aiBusy = true);
+      final parsed = await ref.read(aiAssistantServiceProvider).scanDocumentImage(
+            imageBytes: bytes,
+            mimeType: _mimeFromExtension(ext),
+          );
+      _applyAiResult(parsed);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✓ تم استخراج البيانات وإرفاق الصورة بنجاح'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } on AiAssistantException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: AppColors.statusExpired,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر قراءة الصورة المختارة.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _aiBusy = false);
+    }
+  }
+
+  Future<void> _parseQuickSentence() async {
+    final sentence = _aiSentenceController.text.trim();
+    if (sentence.isEmpty || _aiBusy) return;
+    setState(() => _aiBusy = true);
+    try {
+      final parsed = await ref
+          .read(aiAssistantServiceProvider)
+          .parseNaturalReminder(sentence);
+      _applyAiResult(parsed);
+      if (mounted) {
+        FocusScope.of(context).unfocus();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✓ تمت تعبئة التذكير تلقائياً من جملتك'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } on AiAssistantException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: AppColors.statusExpired,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _aiBusy = false);
+    }
   }
 
   Future<void> _pickExpiryDate() async {
@@ -185,6 +371,10 @@ class _AddEditWathaiqiDocumentScreenState
           : '';
 
       if (_isEditing) {
+        final previousPath = widget.existingDoc?.attachmentPath;
+        if (previousPath != null && previousPath != _attachmentPath) {
+          await WathaiqiAttachmentStorage.deleteAttachmentIfManaged(previousPath);
+        }
         final updated = widget.existingDoc!.copyWith(
           title: _titleController.text.trim(),
           category: _category,
@@ -210,6 +400,9 @@ class _AddEditWathaiqiDocumentScreenState
           notes: _notesController.text.trim(),
           clearNotes: _notesController.text.trim().isEmpty,
           checklist: _checklist,
+          attachmentPath: _attachmentPath,
+          clearAttachmentPath:
+              _attachmentPath == null || _attachmentPath!.isEmpty,
         );
         await notifier.updateDocument(updated);
       } else {
@@ -230,6 +423,7 @@ class _AddEditWathaiqiDocumentScreenState
           recurrence: _recurrence,
           notes: _notesController.text,
           checklist: _checklist,
+          attachmentPath: _attachmentPath,
         );
       }
 
@@ -256,6 +450,95 @@ class _AddEditWathaiqiDocumentScreenState
         child: ListView(
           padding: AppSpacing.edgeInsetsAll16,
           children: [
+            // AI Assistant Card: Photo OCR + 1-sentence Natural Language Input
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: wathaiqiPrimaryColor.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: wathaiqiPrimaryColor.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 18,
+                        color: wathaiqiPrimaryColor,
+                      ),
+                      const SizedBox(width: 6),
+                      const Expanded(
+                        child: Text(
+                          'تعبئة ذكية بالذكاء الاصطناعي (AI)',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      FilledButton.icon(
+                        onPressed: _aiBusy
+                            ? null
+                            : () => _pickAttachmentImage(scanWithAi: true),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: wathaiqiPrimaryColor,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        icon: _aiBusy
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.document_scanner_outlined,
+                                size: 16),
+                        label: Text(
+                          _aiBusy ? 'جارٍ القراءة...' : 'مسح صورة',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _aiSentenceController,
+                          enabled: !_aiBusy,
+                          decoration: const InputDecoration(
+                            hintText:
+                                'أو اكتب جملة: ذكرني بحبة الضغط يومياً 8 مساءً...',
+                            isDense: true,
+                            filled: true,
+                            border: OutlineInputBorder(),
+                          ),
+                          onSubmitted: (_) => _parseQuickSentence(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: _aiBusy ? null : _parseQuickSentence,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: wathaiqiPrimaryColor,
+                          side: const BorderSide(color: wathaiqiPrimaryColor),
+                        ),
+                        child: const Text('تحويل'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s16),
+
             TextFormField(
               controller: _titleController,
               decoration: const InputDecoration(
@@ -736,6 +1019,88 @@ class _AddEditWathaiqiDocumentScreenState
               decoration: const InputDecoration(
                 labelText: 'ملاحظات إضافية',
                 border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s12),
+
+            // Local Document Photo Attachment Card
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey.withValues(alpha: 0.35)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.photo_library_outlined,
+                          size: 18, color: wathaiqiPrimaryColor),
+                      const SizedBox(width: 6),
+                      const Expanded(
+                        child: Text(
+                          'صورة مرفقة للوثيقة / الروشتة (محلية)',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: _aiBusy
+                            ? null
+                            : () => _pickAttachmentImage(scanWithAi: false),
+                        icon: const Icon(Icons.attach_file, size: 16),
+                        label: Text(
+                          _attachmentPath == null ? 'إرفاق صورة' : 'تغيير',
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_attachmentPath != null && _attachmentPath!.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: File(_attachmentPath!).existsSync()
+                                ? Image.file(
+                                    File(_attachmentPath!),
+                                    width: 64,
+                                    height: 64,
+                                    fit: BoxFit.cover,
+                                  )
+                                : const SizedBox(
+                                    width: 64,
+                                    height: 64,
+                                    child: Icon(Icons.broken_image_outlined),
+                                  ),
+                          ),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Text(
+                              'تم حفظ نسخة الصورة محلياً على جهازك',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'إزالة المرفق',
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              color: AppColors.statusExpired,
+                            ),
+                            onPressed: () =>
+                                setState(() => _attachmentPath = null),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
               ),
             ),
             const SizedBox(height: AppSpacing.s16),

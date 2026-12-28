@@ -11,8 +11,10 @@ import 'package:aheeapp/core/constants/notification_sounds.dart';
 import 'package:aheeapp/core/providers/theme_provider.dart';
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
+import 'package:aheeapp/core/workspaces/workspace_manager_sheet.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/app_lock_settings_section.dart';
+import 'package:aheeapp/features/settings/presentation/widgets/battery_optimization_tile.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/notification_sound_picker_sheet.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/settings_section_title.dart';
 import 'package:aheeapp/features/wathaiqi/data/device_calendar_bridge.dart';
@@ -265,6 +267,7 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
               },
             ),
           ),
+          const BatteryOptimizationTile(accentColor: wathaiqiPrimaryColor),
 
           const SizedBox(height: AppSpacing.s24),
           const Divider(),
@@ -391,6 +394,30 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
 
           // Reuse existing App Lock section (PIN + Biometrics + Recovery Word)
           const AppLockSettingsSection(),
+
+          const SizedBox(height: AppSpacing.s24),
+          const Divider(),
+          const SizedBox(height: AppSpacing.s16),
+
+          const SettingsSectionTitle('المساحات والخصوصية'),
+          const SizedBox(height: AppSpacing.s8),
+          ListTile(
+            leading:
+                const Icon(Icons.tune_rounded, color: wathaiqiPrimaryColor),
+            title: const Text('تخصيص المساحات الظاهرة'),
+            subtitle: const Text(
+                'إظهار أو إخفاء وثائقي والعيادة والصيدلي وإدارة الوقت'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => showWorkspaceManagerSheet(context, ref),
+          ),
+          ListTile(
+            leading: const Icon(Icons.verified_user_outlined,
+                color: wathaiqiPrimaryColor),
+            title: const Text('عن التطبيق والخصوصية'),
+            subtitle: const Text('تفاصيل الحفظ المحلي والنسخ الاحتياطي والأذونات'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => showPrivacyAndAboutDialog(context),
+          ),
         ],
       ),
     );

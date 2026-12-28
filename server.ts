@@ -13,12 +13,17 @@ const VALID_CATEGORIES = new Set([
   'vehicle',
   'housing',
   'subscription',
+  'health',
+  'appointment',
+  'education',
   'work',
   'warranty',
 ]);
 
 const VALID_RECURRENCES = new Set([
   'none',
+  'daily',
+  'weekly',
   'monthly',
   'quarterly',
   'semiannual',
@@ -27,6 +32,83 @@ const VALID_RECURRENCES = new Set([
   'five_years',
   'ten_years',
 ]);
+
+function mapGeminiError(error: unknown, fallbackMessage: string) {
+  const message = error instanceof Error ? error.message : fallbackMessage;
+  const status =
+    message.includes('429') || message.includes('RESOURCE_EXHAUSTED')
+      ? 429
+      : message.includes('403') || message.includes('API_KEY')
+        ? 403
+        : 500;
+  return {
+    status,
+    error:
+      status === 429
+        ? 'تم تجاوز حد الطلبات المؤقت. يرجى المحاولة بعد قليل.'
+        : status === 403
+          ? 'تعذر التحقق من مفتاح API في إعدادات المشروع.'
+          : fallbackMessage,
+  };
+}
+
+function normalizeReminderPayload(
+  parsed: Record<string, unknown>,
+  fallbackExpiry = ''
+) {
+  const category =
+    typeof parsed.category === 'string' && VALID_CATEGORIES.has(parsed.category)
+      ? parsed.category
+      : 'identity';
+  const recurrence =
+    typeof parsed.recurrence === 'string' && VALID_RECURRENCES.has(parsed.recurrence)
+      ? parsed.recurrence
+      : 'yearly';
+  const expiryDate =
+    typeof parsed.expiryDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.expiryDate)
+      ? parsed.expiryDate
+      : fallbackExpiry;
+  const reminderTime =
+    typeof parsed.reminderTime === 'string' &&
+    /^([01]\d|2[0-3]):[0-5]\d$/.test(parsed.reminderTime.trim())
+      ? parsed.reminderTime.trim()
+      : '';
+  const estimatedCost =
+    typeof parsed.estimatedCost === 'number' &&
+    Number.isFinite(parsed.estimatedCost) &&
+    parsed.estimatedCost >= 0
+      ? Math.round(parsed.estimatedCost)
+      : 0;
+  const reminderDays =
+    typeof parsed.reminderDays === 'number' && Number.isFinite(parsed.reminderDays)
+      ? Math.min(365, Math.max(0, Math.round(parsed.reminderDays)))
+      : 30;
+  const checklist = Array.isArray(parsed.checklist)
+    ? parsed.checklist
+        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        .slice(0, 6)
+        .map((item) => item.trim())
+    : [];
+
+  return {
+    title: typeof parsed.title === 'string' ? parsed.title.trim() : '',
+    category,
+    holder:
+      typeof parsed.holder === 'string' && parsed.holder.trim()
+        ? parsed.holder.trim()
+        : 'شخصي',
+    issuer: typeof parsed.issuer === 'string' ? parsed.issuer.trim() : '',
+    documentNumber:
+      typeof parsed.documentNumber === 'string' ? parsed.documentNumber.trim() : '',
+    expiryDate,
+    reminderTime,
+    estimatedCost,
+    recurrence,
+    reminderDays,
+    notes: typeof parsed.notes === 'string' ? parsed.notes.trim() : '',
+    checklist,
+  };
+}
 
 function getGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -47,6 +129,20 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '10mb' }));
+
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      return res.sendStatus(204);
+    }
+    return next();
+  });
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, service: 'munazzim-ai-backend' });
+  });
 
   app.post('/api/scan-document', async (req, res) => {
     try {
@@ -94,7 +190,7 @@ async function startServer() {
             },
             {
               text:
-                `حلّل صورة هذه الوثيقة أو الفاتورة أو الاشتراك واستخرج بياناتها بدقة لتسجيلها في تطبيق متابعة انتهاء الوثائق "وثائقي". ` +
+                `حلّل صورة هذه الوثيقة أو الفاتورة أو الوصفة الطبية واستخرج بياناتها بدقة لتسجيلها في تطبيق متابعة المواعيد والوثائق "مُنظّم / وثائقي". ` +
                 `تاريخ اليوم الميلادي هو ${today}. ` +
                 `إذا كان التاريخ بالهجري حوّله إلى التاريخ الميلادي المقابل بصيغة YYYY-MM-DD. ` +
                 `اكتب العنوان والجهة والملاحظات وقائمة المتطلبات باللغة العربية الواضحة.`,
@@ -103,18 +199,19 @@ async function startServer() {
         },
         config: {
           systemInstruction:
-            'أنت مساعد دقيق لقراءة الوثائق الرسمية والفواتير والاشتراكات العربية والإنجليزية. استخرج فقط البيانات الظاهرة أو المستنتجة بوضوح من الصورة دون اختلاق أرقام غير موجودة.',
+            'أنت مساعد دقيق لقراءة الوثائق الرسمية والفواتير والاشتراكات والوصفات الطبية العربية والإنجليزية. استخرج فقط البيانات الظاهرة أو المستنتجة بوضوح من الصورة دون اختلاق أرقام غير موجودة.',
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
             properties: {
               title: {
                 type: Type.STRING,
-                description: 'اسم الوثيقة أو الالتزام بالعربية مثل: تأمين السيارة، جواز السفر، عقد إيجار.',
+                description: 'اسم الوثيقة أو الالتزام أو الدواء بالعربية مثل: تأمين السيارة، جواز السفر، عقد إيجار، علاج الضغط.',
               },
               category: {
                 type: Type.STRING,
-                description: 'واحدة فقط من: identity, vehicle, housing, subscription, work, warranty',
+                description:
+                  'واحدة فقط من: identity, vehicle, housing, subscription, health, appointment, education, work, warranty',
               },
               holder: {
                 type: Type.STRING,
@@ -122,15 +219,19 @@ async function startServer() {
               },
               issuer: {
                 type: Type.STRING,
-                description: 'الجهة المصدرة أو الشركة إن وجدت.',
+                description: 'الجهة المصدرة أو المستشفى أو الشركة إن وجدت.',
               },
               documentNumber: {
                 type: Type.STRING,
-                description: 'رقم الوثيقة أو الفاتورة أو المرجع إن ظهر في الصورة.',
+                description: 'رقم الوثيقة أو الفاتورة أو الجرعة أو المرجع إن ظهر في الصورة.',
               },
               expiryDate: {
                 type: Type.STRING,
-                description: 'تاريخ الانتهاء أو الاستحقاق الميلادي بصيغة YYYY-MM-DD إن وجد، وإلا سلسلة فارغة.',
+                description: 'تاريخ الانتهاء أو الاستحقاق أو الموعد الميلادي بصيغة YYYY-MM-DD إن وجد، وإلا سلسلة فارغة.',
+              },
+              reminderTime: {
+                type: Type.STRING,
+                description: 'وقت الموعد أو الجرعة بصيغة HH:mm (24 ساعة) إن ظهر في الصورة، وإلا سلسلة فارغة.',
               },
               estimatedCost: {
                 type: Type.NUMBER,
@@ -138,11 +239,12 @@ async function startServer() {
               },
               recurrence: {
                 type: Type.STRING,
-                description: 'واحدة فقط من: none, monthly, quarterly, semiannual, yearly, two_years, five_years, ten_years',
+                description:
+                  'واحدة فقط من: none, daily, weekly, monthly, quarterly, semiannual, yearly, two_years, five_years, ten_years',
               },
               reminderDays: {
                 type: Type.INTEGER,
-                description: 'عدد أيام التذكير المقترح قبل الانتهاء (مثلا 180 للجواز، 30 للتأمين، 7 للاشتراك).',
+                description: 'عدد أيام التذكير المقترح قبل الانتهاء (مثلا 180 للجواز، 30 للتأمين، 7 للاشتراك، 1 للموعد).',
               },
               notes: {
                 type: Type.STRING,
@@ -151,7 +253,7 @@ async function startServer() {
               checklist: {
                 type: Type.ARRAY,
                 items: { type: Type.STRING },
-                description: '2 إلى 3 خطوات عملية مقترحة للتجديد بالعربية.',
+                description: '2 إلى 3 خطوات عملية مقترحة للتنفيذ أو التجديد بالعربية.',
               },
             },
             required: ['title', 'category'],
@@ -167,63 +269,226 @@ async function startServer() {
       }
 
       const parsed = JSON.parse(rawText) as Record<string, unknown>;
-      const category =
-        typeof parsed.category === 'string' && VALID_CATEGORIES.has(parsed.category)
-          ? parsed.category
-          : 'identity';
-      const recurrence =
-        typeof parsed.recurrence === 'string' && VALID_RECURRENCES.has(parsed.recurrence)
-          ? parsed.recurrence
-          : 'yearly';
-      const expiryDate =
-        typeof parsed.expiryDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.expiryDate)
-          ? parsed.expiryDate
-          : '';
-      const estimatedCost =
-        typeof parsed.estimatedCost === 'number' && Number.isFinite(parsed.estimatedCost) && parsed.estimatedCost >= 0
-          ? Math.round(parsed.estimatedCost)
-          : 0;
-      const reminderDays =
-        typeof parsed.reminderDays === 'number' && Number.isFinite(parsed.reminderDays)
-          ? Math.min(365, Math.max(1, Math.round(parsed.reminderDays)))
-          : 30;
-      const checklist = Array.isArray(parsed.checklist)
-        ? parsed.checklist
-            .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-            .slice(0, 6)
-            .map((item) => item.trim())
-        : [];
-
-      return res.json({
-        title: typeof parsed.title === 'string' ? parsed.title.trim() : '',
-        category,
-        holder: typeof parsed.holder === 'string' && parsed.holder.trim() ? parsed.holder.trim() : 'شخصي',
-        issuer: typeof parsed.issuer === 'string' ? parsed.issuer.trim() : '',
-        documentNumber: typeof parsed.documentNumber === 'string' ? parsed.documentNumber.trim() : '',
-        expiryDate,
-        estimatedCost,
-        recurrence,
-        reminderDays,
-        notes: typeof parsed.notes === 'string' ? parsed.notes.trim() : '',
-        checklist,
-      });
+      return res.json(normalizeReminderPayload(parsed));
     } catch (error) {
       console.error('[scan-document] Error:', error);
-      const message = error instanceof Error ? error.message : 'حدث خطأ غير متوقع أثناء تحليل الصورة.';
-      const status =
-        message.includes('429') || message.includes('RESOURCE_EXHAUSTED')
-          ? 429
-          : message.includes('403') || message.includes('API_KEY')
-            ? 403
-            : 500;
-      return res.status(status).json({
-        error:
-          status === 429
-            ? 'تم تجاوز حد الطلبات المؤقت. يرجى المحاولة بعد قليل.'
-            : status === 403
-              ? 'تعذر التحقق من مفتاح API في إعدادات المشروع.'
-              : 'تعذر قراءة الوثيقة من الصورة. تأكد من وضوح الصورة وأعد المحاولة.',
+      const mapped = mapGeminiError(
+        error,
+        'تعذر قراءة الوثيقة من الصورة. تأكد من وضوح الصورة وأعد المحاولة.'
+      );
+      return res.status(mapped.status).json({ error: mapped.error });
+    }
+  });
+
+  app.post('/api/parse-reminder', async (req, res) => {
+    try {
+      const body = req.body as { text?: unknown; todayIso?: unknown };
+      const text = typeof body?.text === 'string' ? body.text.trim() : '';
+      if (!text || text.length > 800) {
+        return res.status(400).json({
+          error: 'يرجى كتابة جملة واضحة للتذكير (بحد أقصى 800 حرف).',
+        });
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.status(503).json({
+          error: 'مفتاح Gemini API غير مهيأ على الخادم. يرجى التحقق من Settings > Secrets.',
+        });
+      }
+
+      const today =
+        typeof body?.todayIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.todayIso)
+          ? body.todayIso
+          : new Date().toISOString().slice(0, 10);
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        system_instruction:
+          'أنت محلّل ذكي لتحويل الجمل العربية أو الإنجليزية الطبيعية إلى بيانات تذكير أو وثيقة منظمة. حوّل أي تعبير نسبي مثل "بعد أسبوع" أو "بكرة" أو "كل شهر" أو التواريخ الهجرية إلى تاريخ ميلادي دقيق بصيغة YYYY-MM-DD بناءً على تاريخ اليوم المزود.',
+        input:
+          `تاريخ اليوم الميلادي: ${today}.\n` +
+          `نص المستخدم: "${text}"\n` +
+          `استخرج بيانات التذكير أو الوثيقة كاملة بصيغة JSON.`,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              title: {
+                type: 'string',
+                description: 'عنوان التذكير أو الوثيقة أو العلاج بالعربية.',
+              },
+              category: {
+                type: 'string',
+                description:
+                  'واحدة فقط من: identity, vehicle, housing, subscription, health, appointment, education, work, warranty',
+              },
+              holder: {
+                type: 'string',
+                description: 'صاحب التذكير مثل: شخصي، العائلة، المركبة، السكن، أو اسم الشخص المذكور.',
+              },
+              issuer: {
+                type: 'string',
+                description: 'الجهة أو المستشفى أو المنصة إن ذكرت.',
+              },
+              documentNumber: {
+                type: 'string',
+                description: 'الجرعة أو الرقم المرجعي إن ذكر.',
+              },
+              expiryDate: {
+                type: 'string',
+                description: 'التاريخ الميلادي بصيغة YYYY-MM-DD.',
+              },
+              reminderTime: {
+                type: 'string',
+                description: 'الوقت بصيغة HH:mm إن ذكر (مثل 20:00 للساعة 8 مساءً)، وإلا سلسلة فارغة.',
+              },
+              estimatedCost: {
+                type: 'number',
+                description: 'المبلغ أو التكلفة المذكورة (0 إذا لم يذكر مبلغ).',
+              },
+              recurrence: {
+                type: 'string',
+                description:
+                  'واحدة فقط من: none, daily, weekly, monthly, quarterly, semiannual, yearly, two_years, five_years, ten_years',
+              },
+              reminderDays: {
+                type: 'integer',
+                description: 'عدد أيام التذكير المسبق المناسب (0 للمواعيد والأدوية اليومية).',
+              },
+              notes: {
+                type: 'string',
+                description: 'تفاصيل مفيدة إضافية من الجملة.',
+              },
+              checklist: {
+                type: 'array',
+                items: { type: 'string' },
+                description: '1 إلى 3 خطوات عملية مختصرة.',
+              },
+            },
+            required: ['title', 'category', 'expiryDate', 'recurrence'],
+          },
+        },
       });
+
+      const rawText = (interaction.output_text ?? '').trim();
+      if (!rawText) {
+        return res.status(502).json({
+          error: 'تعذر تحليل الجملة حالياً. حاول صياغتها بشكل أوضح.',
+        });
+      }
+
+      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+      return res.json(normalizeReminderPayload(parsed, today));
+    } catch (error) {
+      console.error('[parse-reminder] Error:', error);
+      const mapped = mapGeminiError(
+        error,
+        'تعذر تحويل الجملة إلى تذكير منظم حالياً.'
+      );
+      return res.status(mapped.status).json({ error: mapped.error });
+    }
+  });
+
+  app.post('/api/patient-summary', async (req, res) => {
+    try {
+      const body = req.body as {
+        firstName?: unknown;
+        age?: unknown;
+        gender?: unknown;
+        plans?: unknown;
+        treatments?: unknown;
+      };
+
+      const firstName =
+        typeof body?.firstName === 'string' && body.firstName.trim()
+          ? body.firstName.trim().slice(0, 60)
+          : 'المريض';
+      const age =
+        typeof body?.age === 'number' && Number.isFinite(body.age) && body.age >= 0
+          ? Math.round(body.age)
+          : undefined;
+      const gender = typeof body?.gender === 'string' ? body.gender.trim().slice(0, 20) : '';
+      const plans = Array.isArray(body?.plans) ? body.plans.slice(0, 20) : [];
+      const treatments = Array.isArray(body?.treatments) ? body.treatments.slice(0, 40) : [];
+
+      if (plans.length === 0 && treatments.length === 0) {
+        return res.status(400).json({
+          error: 'لا توجد خطط علاجية أو أدوية مسجلة لتلخيصها.',
+        });
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.status(503).json({
+          error: 'مفتاح Gemini API غير مهيأ على الخادم. يرجى التحقق من Settings > Secrets.',
+        });
+      }
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        system_instruction:
+          'أنت مساعد تنظيمي لعيادة طبية يكتب ملخصات حالة واضحة للطبيب ورسائل متابعة لطيفة للمرضى باللغة العربية الفصحى المبسطة. ركّز على الالتزام بالخطة ومواعيد الانتهاء دون إعطاء تشخيص طبي جديد.',
+        input: JSON.stringify({
+          firstName,
+          age,
+          gender,
+          plans,
+          treatments,
+        }),
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              clinicalSummary: {
+                type: 'string',
+                description: 'ملخص الحالة العلاجية للطبيب في 2 إلى 3 جمل واضحة ومختصرة.',
+              },
+              nextAction: {
+                type: 'string',
+                description: 'أهم إجراء مقترح للعيادة الآن في جملة واحدة مباشرة.',
+              },
+              patientWhatsAppMessage: {
+                type: 'string',
+                description: 'رسالة متابعة لطيفة وجاهزة للإرسال عبر واتساب موجّهة للمريض باسمه الأول.',
+              },
+            },
+            required: ['clinicalSummary', 'nextAction', 'patientWhatsAppMessage'],
+          },
+        },
+      });
+
+      const rawText = (interaction.output_text ?? '').trim();
+      if (!rawText) {
+        return res.status(502).json({
+          error: 'لم يرد المساعد الذكي بملخص صالح. أعد المحاولة.',
+        });
+      }
+
+      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+      return res.json({
+        clinicalSummary:
+          typeof parsed.clinicalSummary === 'string' ? parsed.clinicalSummary.trim() : '',
+        nextAction:
+          typeof parsed.nextAction === 'string' ? parsed.nextAction.trim() : '',
+        patientWhatsAppMessage:
+          typeof parsed.patientWhatsAppMessage === 'string'
+            ? parsed.patientWhatsAppMessage.trim()
+            : '',
+      });
+    } catch (error) {
+      console.error('[patient-summary] Error:', error);
+      const mapped = mapGeminiError(
+        error,
+        'تعذر تلخيص ملف المريض عبر الذكاء الاصطناعي حالياً.'
+      );
+      return res.status(mapped.status).json({ error: mapped.error });
     }
   });
 

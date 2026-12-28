@@ -88,7 +88,10 @@ class AppDatabase {
     // 4. Create Users Table (Doctor & Client/Wathaiqi accounts)
     await _createAccountsAndWathaiqiTables(db);
 
-    // 5. Create Indexes
+    // 5. Create Pharmacist & Time Management Tables
+    await _createWorkspaceTables(db);
+
+    // 6. Create Indexes
     await db.execute('CREATE INDEX idx_plan_patient_id ON ${DatabaseConstants.tableTreatmentPlans}(${DatabaseConstants.colPatientId})');
     await db.execute('CREATE INDEX idx_treatment_plan_id ON ${DatabaseConstants.tableTreatments}(${DatabaseConstants.colPlanId})');
     await db.execute('CREATE INDEX idx_treatment_status ON ${DatabaseConstants.tableTreatments}(${DatabaseConstants.colStatus})');
@@ -128,6 +131,7 @@ class AppDatabase {
         ${DatabaseConstants.colNotes} TEXT,
         ${DatabaseConstants.colChecklistJson} TEXT NOT NULL DEFAULT '[]',
         ${DatabaseConstants.colHistoryJson} TEXT NOT NULL DEFAULT '[]',
+        ${DatabaseConstants.colAttachmentPath} TEXT,
         ${DatabaseConstants.colCreatedAt} TEXT NOT NULL,
         ${DatabaseConstants.colUpdatedAt} TEXT NOT NULL,
         FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
@@ -145,12 +149,110 @@ class AppDatabase {
     );
   }
 
+  Future<void> _createWorkspaceTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseConstants.tablePharmacyDrugs} (
+        ${DatabaseConstants.colId} TEXT PRIMARY KEY,
+        ${DatabaseConstants.colUserId} TEXT NOT NULL,
+        ${DatabaseConstants.colTradeName} TEXT NOT NULL,
+        ${DatabaseConstants.colGenericName} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colBatchNumber} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colStockCount} INTEGER NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colMinStockAlert} INTEGER NOT NULL DEFAULT 5,
+        ${DatabaseConstants.colExpiryDate} TEXT NOT NULL,
+        ${DatabaseConstants.colRequiresPrescription} INTEGER NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colSupplier} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colCreatedAt} TEXT NOT NULL,
+        ${DatabaseConstants.colUpdatedAt} TEXT NOT NULL,
+        FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseConstants.tablePharmacyDispenses} (
+        ${DatabaseConstants.colId} TEXT PRIMARY KEY,
+        ${DatabaseConstants.colUserId} TEXT NOT NULL,
+        ${DatabaseConstants.colPatientName} TEXT NOT NULL,
+        ${DatabaseConstants.colDrugName} TEXT NOT NULL,
+        ${DatabaseConstants.colDosageInstruction} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colDurationDays} INTEGER NOT NULL DEFAULT 7,
+        ${DatabaseConstants.colDispensedAt} TEXT NOT NULL,
+        FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseConstants.tableTimeTasks} (
+        ${DatabaseConstants.colId} TEXT PRIMARY KEY,
+        ${DatabaseConstants.colUserId} TEXT NOT NULL,
+        ${DatabaseConstants.colTitle} TEXT NOT NULL,
+        ${DatabaseConstants.colScheduledTime} TEXT NOT NULL DEFAULT '09:00',
+        ${DatabaseConstants.colDurationMinutes} INTEGER NOT NULL DEFAULT 25,
+        ${DatabaseConstants.colPriority} TEXT NOT NULL DEFAULT 'normal',
+        ${DatabaseConstants.colCategory} TEXT NOT NULL DEFAULT 'عمل',
+        ${DatabaseConstants.colIsDone} INTEGER NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colCreatedAt} TEXT NOT NULL,
+        ${DatabaseConstants.colUpdatedAt} TEXT NOT NULL,
+        FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseConstants.tableTimeFocusStats} (
+        ${DatabaseConstants.colId} TEXT PRIMARY KEY,
+        ${DatabaseConstants.colUserId} TEXT NOT NULL,
+        ${DatabaseConstants.colStatsDate} TEXT NOT NULL,
+        ${DatabaseConstants.colCompletedSessions} INTEGER NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colFocusedMinutes} INTEGER NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colUpdatedAt} TEXT NOT NULL,
+        FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_pharmacy_drugs_user_exp ON ${DatabaseConstants.tablePharmacyDrugs}(${DatabaseConstants.colUserId}, ${DatabaseConstants.colExpiryDate})',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_pharmacy_dispenses_user_date ON ${DatabaseConstants.tablePharmacyDispenses}(${DatabaseConstants.colUserId}, ${DatabaseConstants.colDispensedAt})',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_time_tasks_user_done ON ${DatabaseConstants.tableTimeTasks}(${DatabaseConstants.colUserId}, ${DatabaseConstants.colIsDone})',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_time_focus_user_date ON ${DatabaseConstants.tableTimeFocusStats}(${DatabaseConstants.colUserId}, ${DatabaseConstants.colStatsDate})',
+    );
+  }
+
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await db.execute('ALTER TABLE ${DatabaseConstants.tableTreatments} ADD COLUMN ${DatabaseConstants.colLastDispensedAt} TEXT');
     }
     if (oldVersion < 3) {
       await _createAccountsAndWathaiqiTables(db);
+    }
+    if (oldVersion < 4) {
+      await _createWorkspaceTables(db);
+    }
+    if (oldVersion < 5) {
+      await _ensureColumnExists(
+        db,
+        DatabaseConstants.tableWathaiqiDocuments,
+        DatabaseConstants.colAttachmentPath,
+        'TEXT',
+      );
+    }
+  }
+
+  Future<void> _ensureColumnExists(
+    Database db,
+    String table,
+    String column,
+    String definition,
+  ) async {
+    final columns = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = columns.any((row) => row['name'] == column);
+    if (!exists) {
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
     }
   }
 

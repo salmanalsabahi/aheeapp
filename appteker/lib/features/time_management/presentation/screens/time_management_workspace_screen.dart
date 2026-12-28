@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,94 +6,10 @@ import 'package:uuid/uuid.dart';
 
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/widgets/exit_confirmation_dialog.dart';
-import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
-import 'package:aheeapp/features/settings/presentation/providers/settings_provider.dart';
+import 'package:aheeapp/features/time_management/domain/entities/time_management_models.dart';
+import 'package:aheeapp/features/time_management/presentation/providers/time_management_provider.dart';
 
-const Color _timeAccent = Color(0xFF4F46E5);
-
-enum TaskPriority {
-  high,
-  medium,
-  normal;
-
-  String get label => switch (this) {
-        TaskPriority.high => 'عالية',
-        TaskPriority.medium => 'متوسطة',
-        TaskPriority.normal => 'عادية',
-      };
-
-  Color get color => switch (this) {
-        TaskPriority.high => AppColors.statusExpired,
-        TaskPriority.medium => AppColors.statusWarning,
-        TaskPriority.normal => _timeAccent,
-      };
-}
-
-class TimeTaskItem {
-  final String id;
-  final String title;
-  final String scheduledTime;
-  final int durationMinutes;
-  final TaskPriority priority;
-  final String category;
-  final bool isDone;
-
-  const TimeTaskItem({
-    required this.id,
-    required this.title,
-    required this.scheduledTime,
-    required this.durationMinutes,
-    required this.priority,
-    required this.category,
-    required this.isDone,
-  });
-
-  TimeTaskItem copyWith({
-    String? title,
-    String? scheduledTime,
-    int? durationMinutes,
-    TaskPriority? priority,
-    String? category,
-    bool? isDone,
-  }) {
-    return TimeTaskItem(
-      id: id,
-      title: title ?? this.title,
-      scheduledTime: scheduledTime ?? this.scheduledTime,
-      durationMinutes: durationMinutes ?? this.durationMinutes,
-      priority: priority ?? this.priority,
-      category: category ?? this.category,
-      isDone: isDone ?? this.isDone,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'scheduledTime': scheduledTime,
-        'durationMinutes': durationMinutes,
-        'priority': priority.name,
-        'category': category,
-        'isDone': isDone,
-      };
-
-  factory TimeTaskItem.fromJson(Map<String, dynamic> json) {
-    final pName = json['priority'] as String? ?? 'normal';
-    final priority = TaskPriority.values.firstWhere(
-      (e) => e.name == pName,
-      orElse: () => TaskPriority.normal,
-    );
-    return TimeTaskItem(
-      id: json['id'] as String? ?? const Uuid().v4(),
-      title: json['title'] as String? ?? '',
-      scheduledTime: json['scheduledTime'] as String? ?? '09:00',
-      durationMinutes: (json['durationMinutes'] as num?)?.toInt() ?? 25,
-      priority: priority,
-      category: json['category'] as String? ?? 'عام',
-      isDone: json['isDone'] as bool? ?? false,
-    );
-  }
-}
+const Color _timeAccent = timeWorkspaceAccent;
 
 class TimeManagementWorkspaceScreen extends ConsumerStatefulWidget {
   const TimeManagementWorkspaceScreen({super.key});
@@ -109,10 +24,6 @@ class _TimeManagementWorkspaceScreenState
   static const _uuid = Uuid();
   final ScrollController _scrollController = ScrollController();
 
-  List<TimeTaskItem> _tasks = [];
-  int _completedSessions = 0;
-  int _focusedMinutes = 0;
-  String _statsDate = '';
   String _filter = 'all'; // all | pending | done
 
   // Timer state
@@ -123,81 +34,11 @@ class _TimeManagementWorkspaceScreenState
   String? _activeTaskTitle;
   Timer? _ticker;
 
-  String get _todayIso {
-    final now = DateTime.now();
-    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-  }
-
-  String _storageKey(String? userId) => 'time_mgmt_v1_${userId ?? 'default'}';
-
-  @override
-  void initState() {
-    super.initState();
-    _loadData();
-  }
-
   @override
   void dispose() {
     _ticker?.cancel();
     _scrollController.dispose();
     super.dispose();
-  }
-
-  void _loadData() {
-    final user = ref.read(authProvider).asData?.value;
-    final prefs = ref.read(sharedPreferencesProvider);
-    final raw = prefs.getString(_storageKey(user?.id));
-    final today = _todayIso;
-
-    if (raw == null || raw.isEmpty) {
-      setState(() {
-        _tasks = [];
-        _completedSessions = 0;
-        _focusedMinutes = 0;
-        _statsDate = today;
-      });
-      return;
-    }
-
-    try {
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      final savedDate = decoded['statsDate'] as String? ?? today;
-      final tasksList = (decoded['tasks'] as List<dynamic>? ?? [])
-          .map((e) => TimeTaskItem.fromJson(e as Map<String, dynamic>))
-          .toList();
-
-      setState(() {
-        _tasks = tasksList;
-        _statsDate = today;
-        if (savedDate == today) {
-          _completedSessions =
-              (decoded['completedSessions'] as num?)?.toInt() ?? 0;
-          _focusedMinutes = (decoded['focusedMinutes'] as num?)?.toInt() ?? 0;
-        } else {
-          _completedSessions = 0;
-          _focusedMinutes = 0;
-        }
-      });
-    } catch (_) {
-      setState(() {
-        _tasks = [];
-        _completedSessions = 0;
-        _focusedMinutes = 0;
-        _statsDate = today;
-      });
-    }
-  }
-
-  Future<void> _saveData() async {
-    final user = ref.read(authProvider).asData?.value;
-    final prefs = ref.read(sharedPreferencesProvider);
-    final payload = jsonEncode({
-      'statsDate': _statsDate.isEmpty ? _todayIso : _statsDate,
-      'completedSessions': _completedSessions,
-      'focusedMinutes': _focusedMinutes,
-      'tasks': _tasks.map((t) => t.toJson()).toList(),
-    });
-    await prefs.setString(_storageKey(user?.id), payload);
   }
 
   void _selectPreset(int minutes, {bool isBreak = false, String? taskTitle}) {
@@ -226,21 +67,23 @@ class _TimeManagementWorkspaceScreenState
       }
       if (_remainingSeconds <= 1) {
         timer.cancel();
+        final completedMinutes = _selectedPresetMinutes;
+        final wasBreak = _isBreakPreset;
         setState(() {
           _isRunning = false;
           _remainingSeconds = _selectedPresetMinutes * 60;
-          if (!_isBreakPreset) {
-            _completedSessions += 1;
-            _focusedMinutes += _selectedPresetMinutes;
-          }
         });
-        _saveData();
+        if (!wasBreak) {
+          ref
+              .read(timeManagementWorkspaceProvider.notifier)
+              .recordCompletedSession(completedMinutes);
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              _isBreakPreset
+              wasBreak
                   ? 'انتهت الاستراحة! حان وقت جولة تركيز جديدة.'
-                  : 'أحسنت! أتممت $_selectedPresetMinutes دقيقة من التركيز.',
+                  : 'أحسنت! أتممت $completedMinutes دقيقة من التركيز.',
             ),
           ),
         );
@@ -360,7 +203,8 @@ class _TimeManagementWorkspaceScreenState
                         DropdownMenuItem(value: 'عمل', child: Text('عمل')),
                         DropdownMenuItem(value: 'شخصي', child: Text('شخصي')),
                         DropdownMenuItem(value: 'دراسة', child: Text('دراسة')),
-                        DropdownMenuItem(value: 'مراجعة', child: Text('مراجعة')),
+                        DropdownMenuItem(
+                            value: 'مراجعة', child: Text('مراجعة')),
                       ],
                       onChanged: (v) {
                         if (v != null) setDialogState(() => category = v);
@@ -401,10 +245,7 @@ class _TimeManagementWorkspaceScreenState
         category: category,
         isDone: false,
       );
-      setState(() {
-        _tasks = [newItem, ..._tasks];
-      });
-      await _saveData();
+      await ref.read(timeManagementWorkspaceProvider.notifier).addTask(newItem);
     }
     titleCtrl.dispose();
   }
@@ -412,12 +253,20 @@ class _TimeManagementWorkspaceScreenState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final totalSeconds = _selectedPresetMinutes * 60;
-    final progress = totalSeconds > 0 ? 1 - (_remainingSeconds / totalSeconds) : 0.0;
-    final pendingCount = _tasks.where((t) => !t.isDone).length;
-    final doneCount = _tasks.where((t) => t.isDone).length;
+    final workspaceAsync = ref.watch(timeManagementWorkspaceProvider);
+    final data =
+        workspaceAsync.asData?.value ?? const TimeManagementWorkspaceData();
+    final tasks = data.tasks;
+    final completedSessions = data.completedSessions;
+    final focusedMinutes = data.focusedMinutes;
 
-    final filteredTasks = _tasks.where((t) {
+    final totalSeconds = _selectedPresetMinutes * 60;
+    final progress =
+        totalSeconds > 0 ? 1 - (_remainingSeconds / totalSeconds) : 0.0;
+    final pendingCount = tasks.where((t) => !t.isDone).length;
+    final doneCount = tasks.where((t) => t.isDone).length;
+
+    final filteredTasks = tasks.where((t) {
       if (_filter == 'pending') return !t.isDone;
       if (_filter == 'done') return t.isDone;
       return true;
@@ -463,8 +312,8 @@ class _TimeManagementWorkspaceScreenState
                 Expanded(
                   child: _SummaryMiniCard(
                     label: 'جلسات التركيز اليوم',
-                    value: '$_completedSessions جلسة',
-                    sub: '$_focusedMinutes دقيقة تركيز',
+                    value: '$completedSessions جلسة',
+                    sub: '$focusedMinutes دقيقة تركيز',
                     color: _timeAccent,
                     icon: Icons.bolt_rounded,
                   ),
@@ -473,7 +322,7 @@ class _TimeManagementWorkspaceScreenState
                 Expanded(
                   child: _SummaryMiniCard(
                     label: 'مهام اليوم',
-                    value: '$doneCount / ${_tasks.length}',
+                    value: '$doneCount / ${tasks.length}',
                     sub: '$pendingCount مهام قيد التنفيذ',
                     color: AppColors.statusActive,
                     icon: Icons.checklist_rounded,
@@ -721,16 +570,9 @@ class _TimeManagementWorkspaceScreenState
                     leading: Checkbox(
                       value: task.isDone,
                       activeColor: _timeAccent,
-                      onChanged: (val) {
-                        setState(() {
-                          _tasks = _tasks
-                              .map((t) => t.id == task.id
-                                  ? t.copyWith(isDone: val ?? false)
-                                  : t)
-                              .toList();
-                        });
-                        _saveData();
-                      },
+                      onChanged: (val) => ref
+                          .read(timeManagementWorkspaceProvider.notifier)
+                          .toggleTaskDone(task.id, val ?? false),
                     ),
                     title: Text(
                       task.title,
@@ -779,14 +621,9 @@ class _TimeManagementWorkspaceScreenState
                             color: AppColors.textSecondary,
                             size: 20,
                           ),
-                          onPressed: () {
-                            setState(() {
-                              _tasks = _tasks
-                                  .where((t) => t.id != task.id)
-                                  .toList();
-                            });
-                            _saveData();
-                          },
+                          onPressed: () => ref
+                              .read(timeManagementWorkspaceProvider.notifier)
+                              .deleteTask(task.id),
                         ),
                       ],
                     ),

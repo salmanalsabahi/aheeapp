@@ -16,8 +16,11 @@ import 'package:aheeapp/data/models/backup_snapshot.dart';
 import 'package:aheeapp/features/dashboard/presentation/providers/dashboard_provider.dart';
 import 'package:aheeapp/features/notifications/presentation/providers/notifications_provider.dart';
 import 'package:aheeapp/features/patients/presentation/providers/patients_provider.dart';
+import 'package:aheeapp/features/pharmacist/presentation/providers/pharmacist_provider.dart';
+import 'package:aheeapp/features/time_management/presentation/providers/time_management_provider.dart';
 import 'package:aheeapp/features/treatment_plans/presentation/providers/treatment_plans_provider.dart';
 import 'package:aheeapp/features/treatments/presentation/providers/treatments_provider.dart';
+import 'package:aheeapp/features/wathaiqi/presentation/providers/wathaiqi_provider.dart';
 import '../providers/settings_provider.dart';
 import 'settings_section_title.dart';
 
@@ -114,6 +117,9 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
     ref.invalidate(treatmentsProvider);
     ref.invalidate(treatmentPlansProvider);
     ref.invalidate(notificationsProvider);
+    ref.invalidate(wathaiqiDocumentsProvider);
+    ref.invalidate(pharmacistWorkspaceProvider);
+    ref.invalidate(timeManagementWorkspaceProvider);
   }
 
   // --- Local Export & Import ---
@@ -126,7 +132,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
       final service = ref.read(backupServiceProvider);
       final snapshot = await service.createSnapshot();
 
-      if (snapshot.totalRecords == 0) {
+      if (snapshot.totalAllRecords == 0) {
         _showMessage('لا توجد بيانات لتصديرها.');
         return;
       }
@@ -135,7 +141,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path)],
-          subject: 'نسخة احتياطية من بيانات المرضى',
+          subject: 'نسخة احتياطية شاملة — مُنظّم',
           text: 'نسخة احتياطية بتاريخ ${snapshot.exportedAt.toLocal()}',
         ),
       );
@@ -175,7 +181,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
       final importResult = await service.importSnapshot(snapshot, mode: mode);
       _refreshProviders();
 
-      _showMessage('تم استيراد ${importResult.total} سجل بنجاح من الملف.');
+      _showMessage('تم استيراد ${importResult.totalAll} سجل بنجاح من الملف.');
     } on BackupFormatException catch (e) {
       _showMessage(e.message, isError: true);
     } catch (e) {
@@ -284,7 +290,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
       final driveService = ref.read(googleDriveBackupServiceProvider);
 
       final snapshot = await backupService.createSnapshot();
-      if (snapshot.totalRecords == 0) {
+      if (snapshot.totalAllRecords == 0) {
         _showMessage('لا توجد بيانات لنسخها احتياطياً.');
         return;
       }
@@ -320,7 +326,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
       final driveService = ref.read(googleDriveBackupServiceProvider);
       final result = await driveService.restoreBackup(mode: mode);
       _refreshProviders();
-      _showMessage('تم استرجاع ${result.total} سجل بنجاح من Google Drive!');
+      _showMessage('تم استرجاع ${result.totalAll} سجل بنجاح من Google Drive!');
     } catch (e) {
       _showMessage('الرجاء الاتصال بالنت لرفع النسخه', isError: true);
     } finally {
@@ -586,7 +592,7 @@ class _AutoSnapshotsSheet extends StatelessWidget {
       if (!context.mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تم استيراد ${result.total} سجل.')),
+        SnackBar(content: Text('تم استيراد ${result.totalAll} سجل.')),
       );
     } on BackupFormatException catch (e) {
       if (!context.mounted) return;
