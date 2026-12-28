@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:aheeapp/core/theme/app_colors.dart';
+import 'package:aheeapp/core/widgets/interactive_workspace_walkthrough.dart';
+import 'package:aheeapp/core/workspaces/workspace_registry.dart';
 
 const String onboardingTourSeenPrefKey = 'onboarding_tour_seen_v1';
 
@@ -29,10 +31,13 @@ Future<void> openWelcomeTour(BuildContext context) {
   );
 }
 
-Future<void> openAppUserGuide(BuildContext context) {
+Future<void> openAppUserGuide(
+  BuildContext context, {
+  AppWorkspace? initialWorkspace,
+}) {
   return Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (_) => const AppUserGuideScreen(),
+      builder: (_) => AppUserGuideScreen(initialWorkspace: initialWorkspace),
     ),
   );
 }
@@ -497,7 +502,9 @@ class _WelcomeTourScreenState extends State<WelcomeTourScreen> {
 }
 
 class AppUserGuideScreen extends StatefulWidget {
-  const AppUserGuideScreen({super.key});
+  final AppWorkspace? initialWorkspace;
+
+  const AppUserGuideScreen({super.key, this.initialWorkspace});
 
   @override
   State<AppUserGuideScreen> createState() => _AppUserGuideScreenState();
@@ -574,7 +581,7 @@ class _AppUserGuideScreenState extends State<AppUserGuideScreen> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'خطوات مرقّمة ومختصرة تشرح لك كل مساحة وميزة في التطبيق. اضغط على أي بطاقة لفتح التفاصيل.',
+                  'شاهد العرض التفاعلي المتحرك لأي مساحة أو استعرض الخطوات المرقّمة أدناه. اضغط على أي بطاقة لفتح التفاصيل.',
                   style: TextStyle(
                     fontSize: 13,
                     height: 1.45,
@@ -589,6 +596,10 @@ class _AppUserGuideScreenState extends State<AppUserGuideScreen> {
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 16),
+          InteractiveWorkspaceWalkthrough(
+            initialWorkspace: widget.initialWorkspace,
           ),
           const SizedBox(height: 16),
           ..._guideSteps.map((step) {
