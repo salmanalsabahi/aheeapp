@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-import 'package:aheeapp/core/providers/database_provider.dart';
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/widgets/exit_confirmation_dialog.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
+import 'package:aheeapp/features/settings/presentation/providers/settings_provider.dart';
 
 const Color _timeAccent = Color(0xFF4F46E5);
 

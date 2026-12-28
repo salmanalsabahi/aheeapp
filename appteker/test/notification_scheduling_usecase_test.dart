@@ -54,6 +54,9 @@ class MockLocalNotificationService implements LocalNotificationService {
     cancelledNotifications.add(id);
     scheduledNotifications.removeWhere((n) => n['id'] == id);
   }
+
+  @override
+  Future<List<PendingNotificationRequest>> getPendingNotifications() async => [];
 }
 
 class MockSettingsRepository implements SettingsRepository {

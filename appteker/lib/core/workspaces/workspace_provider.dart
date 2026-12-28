@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:aheeapp/core/providers/database_provider.dart';
 import 'package:aheeapp/core/workspaces/workspace_registry.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
+import 'package:aheeapp/features/settings/presentation/providers/settings_provider.dart';
 
 const String _workspacePrefPrefix = 'active_workspace_v1_';
 

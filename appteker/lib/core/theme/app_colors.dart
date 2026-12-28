@@ -18,6 +18,7 @@ class AppColors {
   // Status & Semantic Colors
   static const Color statusActive = Color(0xFF10B981);
   static const Color statusEndingSoon = Color(0xFFF59E0B);
+  static const Color statusWarning = statusEndingSoon;
   static const Color statusExpired = Color(0xFFEF4444);
   static const Color statusCompleted = Color(0xFF3B82F6);
   static const Color statusPaused = Color(0xFF94A3B8);
