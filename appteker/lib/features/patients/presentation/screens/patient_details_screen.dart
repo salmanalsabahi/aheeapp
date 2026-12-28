@@ -12,7 +12,10 @@ import 'package:aheeapp/features/patients/presentation/providers/patient_details
 import 'package:aheeapp/features/patients/domain/entities/patient.dart';
 import 'package:aheeapp/features/treatment_plans/presentation/widgets/treatment_plan_card.dart';
 import 'package:aheeapp/features/treatments/domain/entities/treatment.dart';
+import 'package:aheeapp/core/widgets/drug_interaction_sheet.dart';
+import 'package:aheeapp/core/widgets/rx_qr_widget.dart';
 import 'package:aheeapp/features/treatments/presentation/widgets/renew_treatment_dialog.dart';
+import 'package:aheeapp/features/wathaiqi/data/rx_pdf_exporter.dart';
 import 'package:aheeapp/features/wathaiqi/data/rx_share_codec.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -64,24 +67,114 @@ class _PatientDetailsScreenState extends ConsumerState<PatientDetailsScreen> {
     Treatment treatment,
     Patient patient,
   ) async {
+    final dosageText = '${treatment.dosage} — ${treatment.frequency}';
+    final days = treatment.remainingDays > 0 ? treatment.remainingDays : 7;
+    final token = RxShareCodec.encode(
+      title: treatment.name,
+      dosage: dosageText,
+      durationDays: days,
+      sourceLabel: 'العيادة',
+    );
     final msg = RxShareCodec.buildShareMessage(
       patientName: patient.fullName,
       drugTitle: treatment.name,
-      dosage: '${treatment.dosage} — ${treatment.frequency}',
-      durationDays: treatment.remainingDays > 0 ? treatment.remainingDays : 7,
+      dosage: dosageText,
+      durationDays: days,
       sourceLabel: 'العيادة',
     );
     final phone = patient.phone?.trim() ?? '';
-    if (phone.isNotEmpty) {
-      await _sendWhatsApp(phone, patient.fullName, customMessage: msg);
-    } else {
-      await SharePlus.instance.share(
-        ShareParams(
-          text: msg,
-          subject: 'خطة دوائية وتنبيه — ${treatment.name}',
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'مشاركة وصفة «${treatment.name}»',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'يمسح المريض رمز QR أو يلصق الكود في «وثائقي» لتفعيل منبّه الجرعات تلقائياً',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Center(
+                child: RxQrCodeView(
+                  data: token,
+                  size: 160,
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  try {
+                    await exportAndShareRxPdf(
+                      context: context,
+                      patientName: patient.fullName,
+                      drugTitle: treatment.name,
+                      dosage: dosageText,
+                      durationDays: days,
+                      sourceLabel: 'العيادة',
+                    );
+                  } catch (_) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('تعذر تصدير روشتة PDF.'),
+                        ),
+                      );
+                    }
+                  }
+                },
+                icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                label: const Text('إصدار ومشاركة روشتة PDF برمز QR'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  if (phone.isNotEmpty) {
+                    await _sendWhatsApp(phone, patient.fullName,
+                        customMessage: msg);
+                  } else {
+                    await SharePlus.instance.share(
+                      ShareParams(
+                        text: msg,
+                        subject: 'خطة دوائية وتنبيه — ${treatment.name}',
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.wechat, color: Colors.green, size: 20),
+                label: Text(
+                  phone.isNotEmpty
+                      ? 'إرسال عبر واتساب مباشرة'
+                      : 'مشاركة نص الوصفة عبر واتساب',
+                ),
+              ),
+            ],
+          ),
         ),
-      );
-    }
+      ),
+    );
   }
 
   Future<void> _openAiClinicalSummary(PatientDetailsState data) async {
@@ -459,6 +552,40 @@ class _PatientDetailsScreenState extends ConsumerState<PatientDetailsScreen> {
                 ),
               ),
             ),
+            if (data.activeTreatments.isNotEmpty || data.pastTreatments.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    final allMeds = [
+                      ...data.activeTreatments,
+                      ...data.pastTreatments,
+                    ];
+                    showDrugInteractionSheet(
+                      context,
+                      initialMedications: allMeds
+                          .map(
+                            (t) => DrugInteractionInputItem(
+                              name: t.name,
+                              dosage: '${t.dosage} — ${t.frequency}',
+                            ),
+                          )
+                          .toList(),
+                      patientContext:
+                          'العمر: ${patient.age} سنة${patient.gender != null ? ' · ${_genderToString(patient.gender!)}' : ''}',
+                      title: 'فحص تعارض أدوية ${patient.fullName}',
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.health_and_safety_outlined,
+                    size: 18,
+                    color: AppColors.primary,
+                  ),
+                  label: const Text('فحص تعارضات الأدوية (AI)'),
+                ),
+              ),
+            ],
           ],
           const Divider(height: 28),
           if (patient.phone != null && patient.phone!.isNotEmpty) ...[

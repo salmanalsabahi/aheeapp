@@ -12,6 +12,7 @@ import 'package:aheeapp/features/wathaiqi/presentation/providers/wathaiqi_provid
 import 'package:aheeapp/features/wathaiqi/presentation/screens/add_edit_wathaiqi_document_screen.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_document_details_screen.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_main_layout_screen.dart';
+import 'package:aheeapp/features/wathaiqi/presentation/widgets/dose_adherence_card.dart';
 
 class WathaiqiOverviewScreen extends ConsumerStatefulWidget {
   const WathaiqiOverviewScreen({super.key});
@@ -441,6 +442,12 @@ class _WathaiqiOverviewScreenState
                   ),
                   const SizedBox(height: AppSpacing.s16),
                 ],
+
+                // 2.5 Daily Doses & Medication Adherence Section
+                DailyDosesOverviewSection(
+                  documents: documents,
+                  settings: settings,
+                ),
 
                 // 3. Urgent & Upcoming Action Cards
                 Row(

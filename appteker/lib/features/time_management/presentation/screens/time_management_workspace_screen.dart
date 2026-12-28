@@ -43,6 +43,9 @@ class _TimeManagementWorkspaceScreenState
 
   void _selectPreset(int minutes, {bool isBreak = false, String? taskTitle}) {
     _ticker?.cancel();
+    ref
+        .read(timeManagementWorkspaceProvider.notifier)
+        .cancelFocusTimerCompletion();
     setState(() {
       _isRunning = false;
       _selectedPresetMinutes = minutes;
@@ -55,10 +58,20 @@ class _TimeManagementWorkspaceScreenState
   void _toggleTimer() {
     if (_isRunning) {
       _ticker?.cancel();
+      ref
+          .read(timeManagementWorkspaceProvider.notifier)
+          .cancelFocusTimerCompletion();
       setState(() => _isRunning = false);
       return;
     }
 
+    ref
+        .read(timeManagementWorkspaceProvider.notifier)
+        .scheduleFocusTimerCompletion(
+          remaining: Duration(seconds: _remainingSeconds),
+          isBreak: _isBreakPreset,
+          taskTitle: _activeTaskTitle,
+        );
     setState(() => _isRunning = true);
     _ticker = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
@@ -95,6 +108,9 @@ class _TimeManagementWorkspaceScreenState
 
   void _resetTimer() {
     _ticker?.cancel();
+    ref
+        .read(timeManagementWorkspaceProvider.notifier)
+        .cancelFocusTimerCompletion();
     setState(() {
       _isRunning = false;
       _remainingSeconds = _selectedPresetMinutes * 60;

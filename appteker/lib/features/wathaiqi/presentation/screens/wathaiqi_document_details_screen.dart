@@ -12,6 +12,7 @@ import 'package:aheeapp/features/wathaiqi/domain/entities/wathaiqi_document.dart
 import 'package:aheeapp/features/wathaiqi/presentation/providers/wathaiqi_provider.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/add_edit_wathaiqi_document_screen.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_main_layout_screen.dart';
+import 'package:aheeapp/features/wathaiqi/presentation/widgets/dose_adherence_card.dart';
 
 class WathaiqiDocumentDetailsScreen extends ConsumerStatefulWidget {
   final String documentId;
@@ -329,6 +330,8 @@ class _WathaiqiDocumentDetailsScreenState
               ),
             ),
           ),
+
+          DocumentDoseTrackerCard(doc: doc),
 
           const SizedBox(height: AppSpacing.s16),
 

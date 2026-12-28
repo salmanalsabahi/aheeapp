@@ -492,6 +492,277 @@ async function startServer() {
     }
   });
 
+  app.post('/api/daily-brief', async (req, res) => {
+    try {
+      const body = req.body as {
+        userName?: unknown;
+        todayIso?: unknown;
+        docsDue?: unknown;
+        pendingTasks?: unknown;
+        clinicAlerts?: unknown;
+        pharmacyAlerts?: unknown;
+      };
+
+      const userName =
+        typeof body?.userName === 'string' && body.userName.trim()
+          ? body.userName.trim().slice(0, 60)
+          : 'المستخدم';
+      const todayIso =
+        typeof body?.todayIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.todayIso)
+          ? body.todayIso
+          : new Date().toISOString().slice(0, 10);
+
+      const docsDue = Array.isArray(body?.docsDue) ? body.docsDue.slice(0, 12) : [];
+      const pendingTasks = Array.isArray(body?.pendingTasks)
+        ? body.pendingTasks.slice(0, 12)
+        : [];
+      const clinicAlerts = Array.isArray(body?.clinicAlerts)
+        ? body.clinicAlerts.slice(0, 12)
+        : [];
+      const pharmacyAlerts = Array.isArray(body?.pharmacyAlerts)
+        ? body.pharmacyAlerts.slice(0, 12)
+        : [];
+
+      if (
+        docsDue.length === 0 &&
+        pendingTasks.length === 0 &&
+        clinicAlerts.length === 0 &&
+        pharmacyAlerts.length === 0
+      ) {
+        return res.status(400).json({
+          error: 'لا توجد عناصر عاجلة أو مهام لترتيبها اليوم.',
+        });
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.status(503).json({
+          error: 'مفتاح Gemini API غير مهيأ على الخادم. يرجى التحقق من Settings > Secrets.',
+        });
+      }
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        system_instruction:
+          'أنت مساعد تنظيم شخصي ذكي لتطبيق «مُنظّم». تُرتّب أولويات اليوم للمستخدم بذكاء وبأسلوب عربي عملي مشجّع ومختصر اعتماداً فقط على المعطيات المرسلة.',
+        input: JSON.stringify({
+          userName,
+          todayIso,
+          docsDue,
+          pendingTasks,
+          clinicAlerts,
+          pharmacyAlerts,
+        }),
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              headline: {
+                type: 'string',
+                description: 'جملة افتتاحية صباحية مختصرة تلخّص وضع اليوم.',
+              },
+              topPriorities: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    workspace: {
+                      type: 'string',
+                      description: 'اسم المساحة مثل: وثائقي، العيادة، الصيدلي، إدارة الوقت.',
+                    },
+                    title: {
+                      type: 'string',
+                      description: 'الإجراء المطلوب باختصار واضح.',
+                    },
+                    reason: {
+                      type: 'string',
+                      description: 'لماذا هذا البند أولوية الآن.',
+                    },
+                  },
+                  required: ['workspace', 'title', 'reason'],
+                },
+                description: 'أهم 3 إلى 5 أولويات مرتبة من الأكثر إلحاحاً.',
+              },
+              focusTip: {
+                type: 'string',
+                description: 'نصيحة عملية واحدة سريعة لإنجاز اليوم بكفاءة.',
+              },
+            },
+            required: ['headline', 'topPriorities', 'focusTip'],
+          },
+        },
+      });
+
+      const rawText = (interaction.output_text ?? '').trim();
+      if (!rawText) {
+        return res.status(502).json({
+          error: 'تعذر توليد ملخص الأولويات حالياً. أعد المحاولة.',
+        });
+      }
+
+      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+      const rawPriorities = Array.isArray(parsed.topPriorities)
+        ? parsed.topPriorities
+        : [];
+      const topPriorities = rawPriorities
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        .slice(0, 5)
+        .map((item) => ({
+          workspace: typeof item.workspace === 'string' ? item.workspace.trim() : '',
+          title: typeof item.title === 'string' ? item.title.trim() : '',
+          reason: typeof item.reason === 'string' ? item.reason.trim() : '',
+        }))
+        .filter((item) => item.title.length > 0);
+
+      return res.json({
+        headline: typeof parsed.headline === 'string' ? parsed.headline.trim() : '',
+        topPriorities,
+        focusTip: typeof parsed.focusTip === 'string' ? parsed.focusTip.trim() : '',
+      });
+    } catch (error) {
+      console.error('[daily-brief] Error:', error);
+      const mapped = mapGeminiError(
+        error,
+        'تعذر ترتيب أولويات اليوم بالذكاء الاصطناعي حالياً.'
+      );
+      return res.status(mapped.status).json({ error: mapped.error });
+    }
+  });
+
+  app.post('/api/drug-interactions', async (req, res) => {
+    try {
+      const body = req.body as {
+        medications?: unknown;
+        patientContext?: unknown;
+      };
+
+      const rawMeds = Array.isArray(body?.medications) ? body.medications.slice(0, 20) : [];
+      const medications = rawMeds
+        .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object'))
+        .map((m) => ({
+          name: typeof m.name === 'string' ? m.name.trim().slice(0, 120) : '',
+          dosage: typeof m.dosage === 'string' ? m.dosage.trim().slice(0, 120) : '',
+        }))
+        .filter((m) => m.name.length > 0);
+
+      if (medications.length < 2) {
+        return res.status(400).json({
+          error: 'يرجى تحديد دواءين على الأقل لفحص التداخلات الدوائية.',
+        });
+      }
+
+      const patientContext =
+        typeof body?.patientContext === 'string'
+          ? body.patientContext.trim().slice(0, 300)
+          : '';
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.status(503).json({
+          error: 'مفتاح Gemini API غير مهيأ على الخادم. يرجى التحقق من Settings > Secrets.',
+        });
+      }
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        system_instruction:
+          'أنت مساعد صيدلاني استرشادي يدعم الطبيب والصيدلي. افحص قائمة الأدوية المرسلة وحدد أي تداخلات دوائية محتملة (Drug-Drug Interactions) أو تكرار في المادة الفعالة أو توقيت الجرعات مع الطعام باللغة العربية الواضحة، مع التذكير بأن القرار السريري النهائي يعود للطبيب/الصيدلي.',
+        input: JSON.stringify({
+          medications,
+          patientContext,
+        }),
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              riskLevel: {
+                type: 'string',
+                description: 'واحدة فقط من: none, low, moderate, high',
+              },
+              summary: {
+                type: 'string',
+                description: 'ملخص صيدلاني واضح في جملتين عن درجة الأمان والتداخلات.',
+              },
+              alerts: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    pair: {
+                      type: 'string',
+                      description: 'اسم الدواءين المتداخلين أو الدواء ذو الملاحظة.',
+                    },
+                    severity: {
+                      type: 'string',
+                      description: 'درجة الأهمية بالعربية مثل: مرتفعة، متوسطة، خفيفة، إرشاد عام.',
+                    },
+                    advice: {
+                      type: 'string',
+                      description: 'شرح التداخل والإجراء العملي مثل الفصل الزمني أو المراقبة.',
+                    },
+                  },
+                  required: ['pair', 'severity', 'advice'],
+                },
+              },
+              recommendation: {
+                type: 'string',
+                description: 'توصية عملية موجزة للطبيب أو الصيدلي والمريض.',
+              },
+            },
+            required: ['riskLevel', 'summary', 'alerts', 'recommendation'],
+          },
+        },
+      });
+
+      const rawText = (interaction.output_text ?? '').trim();
+      if (!rawText) {
+        return res.status(502).json({
+          error: 'تعذر إتمام فحص التداخلات حالياً. أعد المحاولة.',
+        });
+      }
+
+      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+      const validRisk = new Set(['none', 'low', 'moderate', 'high']);
+      const riskLevel =
+        typeof parsed.riskLevel === 'string' && validRisk.has(parsed.riskLevel)
+          ? parsed.riskLevel
+          : 'low';
+
+      const alerts = Array.isArray(parsed.alerts)
+        ? parsed.alerts
+            .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === 'object'))
+            .slice(0, 10)
+            .map((a) => ({
+              pair: typeof a.pair === 'string' ? a.pair.trim() : '',
+              severity: typeof a.severity === 'string' ? a.severity.trim() : '',
+              advice: typeof a.advice === 'string' ? a.advice.trim() : '',
+            }))
+            .filter((a) => a.pair.length > 0 || a.advice.length > 0)
+        : [];
+
+      return res.json({
+        riskLevel,
+        summary: typeof parsed.summary === 'string' ? parsed.summary.trim() : '',
+        alerts,
+        recommendation:
+          typeof parsed.recommendation === 'string' ? parsed.recommendation.trim() : '',
+      });
+    } catch (error) {
+      console.error('[drug-interactions] Error:', error);
+      const mapped = mapGeminiError(
+        error,
+        'تعذر فحص التداخلات الدوائية بالذكاء الاصطناعي حالياً.'
+      );
+      return res.status(mapped.status).json({ error: mapped.error });
+    }
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     app.get(['/dev-sw.js', '/sw.js'], (_req, res) => {
       res.setHeader('Content-Type', 'application/javascript; charset=utf-8');

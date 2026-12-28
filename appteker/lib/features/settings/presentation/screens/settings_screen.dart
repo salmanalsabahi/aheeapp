@@ -10,6 +10,7 @@ import '../providers/settings_provider.dart';
 import '../widgets/notification_sound_picker_sheet.dart';
 import '../widgets/settings_section_title.dart';
 import '../widgets/backup_settings_section.dart';
+import '../widgets/alarm_sound_test_tile.dart';
 import '../widgets/battery_optimization_tile.dart';
 import '../widgets/app_lock_settings_section.dart';
 import '../../../../core/providers/theme_provider.dart';
@@ -186,6 +187,10 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
           const BatteryOptimizationTile(),
+          AlarmSoundTestTile(
+            soundId: settings.notificationSound,
+            enabled: settings.notificationsEnabled,
+          ),
           const SizedBox(height: AppSpacing.s32),
           const Divider(),
           const SizedBox(height: AppSpacing.s16),

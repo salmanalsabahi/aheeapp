@@ -97,6 +97,51 @@ class AiPatientSummary {
   }
 }
 
+class AiPriorityItem {
+  final String workspace;
+  final String title;
+  final String reason;
+
+  const AiPriorityItem({
+    required this.workspace,
+    required this.title,
+    required this.reason,
+  });
+
+  factory AiPriorityItem.fromJson(Map<String, dynamic> json) {
+    return AiPriorityItem(
+      workspace: (json['workspace'] as String?)?.trim() ?? '',
+      title: (json['title'] as String?)?.trim() ?? '',
+      reason: (json['reason'] as String?)?.trim() ?? '',
+    );
+  }
+}
+
+class AiDailyBrief {
+  final String headline;
+  final List<AiPriorityItem> topPriorities;
+  final String focusTip;
+
+  const AiDailyBrief({
+    required this.headline,
+    required this.topPriorities,
+    required this.focusTip,
+  });
+
+  factory AiDailyBrief.fromJson(Map<String, dynamic> json) {
+    final list = (json['topPriorities'] as List<dynamic>? ?? const [])
+        .whereType<Map>()
+        .map((m) => AiPriorityItem.fromJson(Map<String, dynamic>.from(m)))
+        .where((item) => item.title.isNotEmpty)
+        .toList();
+    return AiDailyBrief(
+      headline: (json['headline'] as String?)?.trim() ?? '',
+      topPriorities: list,
+      focusTip: (json['focusTip'] as String?)?.trim() ?? '',
+    );
+  }
+}
+
 class AiAssistantService {
   static const String _baseUrl = String.fromEnvironment(
     'AI_API_BASE_URL',
@@ -196,5 +241,88 @@ class AiAssistantService {
       'treatments': treatments,
     });
     return AiPatientSummary.fromJson(json);
+  }
+
+  Future<AiDailyBrief> generateDailyBrief({
+    required String userName,
+    required List<Map<String, dynamic>> docsDue,
+    required List<Map<String, dynamic>> pendingTasks,
+    required List<Map<String, dynamic>> clinicAlerts,
+    required List<Map<String, dynamic>> pharmacyAlerts,
+  }) async {
+    final now = DateTime.now();
+    final todayIso =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final json = await _postJson('/api/daily-brief', {
+      'userName': userName,
+      'todayIso': todayIso,
+      'docsDue': docsDue,
+      'pendingTasks': pendingTasks,
+      'clinicAlerts': clinicAlerts,
+      'pharmacyAlerts': pharmacyAlerts,
+    });
+    return AiDailyBrief.fromJson(json);
+  }
+
+  Future<AiDrugInteractionReport> checkDrugInteractions({
+    required List<Map<String, String>> medications,
+    String patientContext = '',
+  }) async {
+    final json = await _postJson('/api/drug-interactions', {
+      'medications': medications,
+      if (patientContext.trim().isNotEmpty)
+        'patientContext': patientContext.trim(),
+    });
+    return AiDrugInteractionReport.fromJson(json);
+  }
+}
+
+class AiDrugInteractionAlert {
+  final String pair;
+  final String severity;
+  final String advice;
+
+  const AiDrugInteractionAlert({
+    required this.pair,
+    required this.severity,
+    required this.advice,
+  });
+
+  factory AiDrugInteractionAlert.fromJson(Map<String, dynamic> json) {
+    return AiDrugInteractionAlert(
+      pair: (json['pair'] as String?)?.trim() ?? '',
+      severity: (json['severity'] as String?)?.trim() ?? '',
+      advice: (json['advice'] as String?)?.trim() ?? '',
+    );
+  }
+}
+
+class AiDrugInteractionReport {
+  final String riskLevel; // none | low | moderate | high
+  final String summary;
+  final List<AiDrugInteractionAlert> alerts;
+  final String recommendation;
+
+  const AiDrugInteractionReport({
+    required this.riskLevel,
+    required this.summary,
+    required this.alerts,
+    required this.recommendation,
+  });
+
+  factory AiDrugInteractionReport.fromJson(Map<String, dynamic> json) {
+    final rawAlerts = (json['alerts'] as List?) ?? const [];
+    return AiDrugInteractionReport(
+      riskLevel: (json['riskLevel'] as String?)?.trim() ?? 'low',
+      summary: (json['summary'] as String?)?.trim() ?? '',
+      alerts: rawAlerts
+          .whereType<Map>()
+          .map(
+            (e) =>
+                AiDrugInteractionAlert.fromJson(Map<String, dynamic>.from(e)),
+          )
+          .toList(),
+      recommendation: (json['recommendation'] as String?)?.trim() ?? '',
+    );
   }
 }

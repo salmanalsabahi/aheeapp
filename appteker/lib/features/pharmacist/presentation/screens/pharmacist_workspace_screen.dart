@@ -4,9 +4,11 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:aheeapp/core/theme/app_colors.dart';
+import 'package:aheeapp/core/widgets/drug_interaction_sheet.dart';
 import 'package:aheeapp/core/widgets/exit_confirmation_dialog.dart';
 import 'package:aheeapp/features/pharmacist/domain/entities/pharmacy_models.dart';
 import 'package:aheeapp/features/pharmacist/presentation/providers/pharmacist_provider.dart';
+import 'package:aheeapp/features/wathaiqi/data/rx_pdf_exporter.dart';
 import 'package:aheeapp/features/wathaiqi/data/rx_share_codec.dart';
 
 const Color _pharmacyAccent = Color(0xFF0D9488);
@@ -376,6 +378,25 @@ class _PharmacistWorkspaceScreenState
     }
   }
 
+  Future<void> _shareDispensePdfQr(DispenseRecord record) async {
+    try {
+      await exportAndShareRxPdf(
+        context: context,
+        patientName: record.patientName,
+        drugTitle: record.drugName,
+        dosage: record.dosageInstruction,
+        durationDays: record.durationDays,
+        sourceLabel: 'الصيدلي',
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر إنشاء ملف روشتة PDF.')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final workspaceAsync = ref.watch(pharmacistWorkspaceProvider);
@@ -398,6 +419,35 @@ class _PharmacistWorkspaceScreenState
               ? 'الصيدلي — المخزون والصلاحية'
               : 'الصيدلي — سجل الصرف والجرعات'),
           actions: [
+            IconButton(
+              tooltip: 'فحص تعارضات الأدوية (AI)',
+              onPressed: () {
+                final suggested = drugs
+                    .map((d) => d.tradeName)
+                    .where((n) => n.trim().isNotEmpty)
+                    .toSet()
+                    .toList();
+                final recentMeds = dispenses
+                    .take(3)
+                    .map(
+                      (r) => DrugInteractionInputItem(
+                        name: r.drugName,
+                        dosage: r.dosageInstruction,
+                      ),
+                    )
+                    .toList();
+                showDrugInteractionSheet(
+                  context,
+                  initialMedications: recentMeds,
+                  suggestedDrugNames: suggested,
+                  title: 'فاحص تعارضات الصيدلية (AI)',
+                );
+              },
+              icon: const Icon(
+                Icons.health_and_safety_outlined,
+                color: _pharmacyAccent,
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.only(left: 10),
               child: FilledButton.icon(
@@ -807,15 +857,28 @@ class _PharmacistWorkspaceScreenState
                 ),
               ),
               const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.end,
                 children: [
+                  FilledButton.tonalIcon(
+                    onPressed: () => _shareDispensePdfQr(record),
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: const Icon(Icons.qr_code_2_rounded, size: 17),
+                    label: const Text('PDF + QR'),
+                  ),
                   OutlinedButton.icon(
                     onPressed: () => _shareDispenseWhatsApp(record),
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
                     icon: const Icon(Icons.share_outlined, size: 16),
-                    label: const Text('إرسال للمريض (واتساب)'),
+                    label: const Text('واتساب'),
                   ),
-                  const SizedBox(width: 8),
                   IconButton(
                     tooltip: 'حذف السجل',
                     onPressed: () => ref

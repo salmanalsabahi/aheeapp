@@ -1,17 +1,19 @@
-# aheeapp
+# مُنظّم — منصة شاملة للوثائق والعيادة والصيدلي وإدارة الوقت
 
-A new Flutter project.
+تطبيق متكامل يعمل محلياً بقاعدة بيانات SQLite مشفّرة مع خدمات ذكاء اصطناعي اختيارية عبر الخادم (Google Gemini) ونسخ احتياطي محلي وسحابي (Google Drive).
 
-## Getting Started
+**تطوير:** سلمان الصباحي (`salmanalsabahi775@gmail.com` | `774974712`)
 
-This project is a starting point for a Flutter application.
+---
 
-A few resources to get you started if this is your first Flutter project:
+## التشغيل السريع
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+1. اضغط **Publish** في منصة العمل لتشغيل خادم الذكاء الاصطناعي.
+2. داخل مجلد `appteker` نفّذ:
+   ```bash
+   flutter pub get
+   flutter build apk --release
+   ```
+3. ثبّت ملف `build/app/outputs/flutter-apk/app-release.apk` على هاتفك، أو شغّله مباشرة من Android Studio بالضغط على **Run**.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+📖 **لشرح جميع المزايا وطريقة الاستخدام خطوة بخطوة:** راجع الملف الكامل **[MUNAZZAM_GUIDE.md](./MUNAZZAM_GUIDE.md)**.

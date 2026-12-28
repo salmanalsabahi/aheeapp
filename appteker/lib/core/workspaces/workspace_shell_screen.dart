@@ -3,9 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aheeapp/core/providers/app_lock_state_provider.dart';
 import 'package:aheeapp/core/providers/service_providers.dart';
+import 'package:aheeapp/core/services/daily_brief_scheduler.dart';
+import 'package:aheeapp/core/services/local_notification_service.dart';
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/widgets/about_developer_dialog.dart';
 import 'package:aheeapp/core/widgets/app_user_guide_screen.dart';
+import 'package:aheeapp/core/widgets/global_search_sheet.dart';
+import 'package:aheeapp/core/widgets/smart_daily_brief_sheet.dart';
 import 'package:aheeapp/core/workspaces/workspace_manager_sheet.dart';
 import 'package:aheeapp/core/workspaces/workspace_provider.dart';
 import 'package:aheeapp/core/workspaces/workspace_registry.dart';
@@ -26,14 +30,39 @@ class WorkspaceShellScreen extends ConsumerStatefulWidget {
 }
 
 class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
+  void _handleCustomNotificationPayload(String payload) {
+    if (!mounted) return;
+    if (payload == 'daily_brief') {
+      showSmartDailyBriefSheet(context);
+    } else if (payload.startsWith('time_')) {
+      ref
+          .read(activeWorkspaceProvider.notifier)
+          .setWorkspace(AppWorkspace.timeManagement);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    LocalNotificationService.onCustomPayload = _handleCustomNotificationPayload;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        showWelcomeTourIfNeeded(context);
+      if (!mounted) return;
+      showWelcomeTourIfNeeded(context);
+      ref.read(dailyBriefReminderProvider.notifier).syncSchedule();
+      final pending = LocalNotificationService.takePendingCustomPayload();
+      if (pending != null) {
+        _handleCustomNotificationPayload(pending);
       }
     });
+  }
+
+  @override
+  void dispose() {
+    if (LocalNotificationService.onCustomPayload ==
+        _handleCustomNotificationPayload) {
+      LocalNotificationService.onCustomPayload = null;
+    }
+    super.dispose();
   }
 
   @override
@@ -77,7 +106,8 @@ class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
                 ),
                 child: Row(
                   children: [
-                    PopupMenuButton<String>(
+                    Flexible(
+                      child: PopupMenuButton<String>(
                       tooltip: 'تبديل أو تخصيص المساحات',
                       offset: const Offset(0, 44),
                       shape: RoundedRectangleBorder(
@@ -213,8 +243,31 @@ class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
                         ),
                       ),
                     ),
+                    ),
 
                     const Spacer(),
+
+                    IconButton(
+                      tooltip: 'بحث شامل',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => showGlobalSearchSheet(context),
+                      icon: Icon(
+                        Icons.search_rounded,
+                        size: 21,
+                        color: descriptor.accentColor,
+                      ),
+                    ),
+
+                    IconButton(
+                      tooltip: 'ملخص يومي الذكي',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => showSmartDailyBriefSheet(context),
+                      icon: Icon(
+                        Icons.today_rounded,
+                        size: 21,
+                        color: descriptor.accentColor,
+                      ),
+                    ),
 
                     // Signed-in User Name + Account Actions Menu
                     if (user != null)
@@ -225,7 +278,9 @@ class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         onSelected: (action) async {
-                          if (action == 'manage_workspaces') {
+                          if (action == 'daily_brief') {
+                            await showSmartDailyBriefSheet(context);
+                          } else if (action == 'manage_workspaces') {
                             await showWorkspaceManagerSheet(context, ref);
                           } else if (action == 'user_guide') {
                             await openAppUserGuide(context);
@@ -268,6 +323,16 @@ class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
                             ),
                           ),
                           const PopupMenuDivider(),
+                          const PopupMenuItem<String>(
+                            value: 'daily_brief',
+                            child: Row(
+                              children: [
+                                Icon(Icons.today_rounded, size: 18),
+                                SizedBox(width: 8),
+                                Text('ملخص يومي الذكي'),
+                              ],
+                            ),
+                          ),
                           const PopupMenuItem<String>(
                             value: 'manage_workspaces',
                             child: Row(

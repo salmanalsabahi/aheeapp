@@ -1,7 +1,10 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aheeapp/core/providers/service_providers.dart';
+import 'package:aheeapp/core/services/ai_assistant_service.dart';
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
 import 'package:aheeapp/features/wathaiqi/data/rx_share_codec.dart';
@@ -29,6 +32,8 @@ class _WathaiqiDocumentsScreenState
     final pasteCtrl = TextEditingController();
     RxSharePayload? parsed = null;
     TimeOfDay chosenTime = const TimeOfDay(hour: 9, minute: 0);
+    bool scanningImage = false;
+    String? scanError;
 
     try {
       final clip = await Clipboard.getData(Clipboard.kTextPlain);
@@ -56,6 +61,75 @@ class _WathaiqiDocumentsScreenState
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
+          Future<void> scanRxPhoto() async {
+            if (scanningImage) return;
+            try {
+              final files = await FilePicker.pickFiles(type: FileType.image);
+              if (files.isEmpty) return;
+              final picked = files.first;
+              final bytes = await picked.readAsBytes();
+              if (bytes.lengthInBytes > 6 * 1024 * 1024) {
+                setDialogState(() {
+                  scanError = 'حجم الصورة يتجاوز 6 ميجابايت.';
+                });
+                return;
+              }
+              final ext = picked.name.contains('.')
+                  ? picked.name.split('.').last.toLowerCase()
+                  : 'jpg';
+              final mimeType = ext == 'png'
+                  ? 'image/png'
+                  : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
+
+              setDialogState(() {
+                scanningImage = true;
+                scanError = null;
+              });
+
+              final aiParsed = await ref
+                  .read(aiAssistantServiceProvider)
+                  .scanDocumentImage(imageBytes: bytes, mimeType: mimeType);
+
+              final fromToken =
+                  RxShareCodec.tryParseFromText('${aiParsed.notes} ${aiParsed.documentNumber}');
+              final resolved = fromToken ??
+                  RxSharePayload(
+                    title: aiParsed.title.isNotEmpty
+                        ? aiParsed.title
+                        : 'وصفة علاجية',
+                    dosage: aiParsed.documentNumber.isNotEmpty
+                        ? aiParsed.documentNumber
+                        : aiParsed.notes,
+                    durationDays: 7,
+                    reminderTime: aiParsed.reminderTime.isNotEmpty
+                        ? aiParsed.reminderTime
+                        : '09:00',
+                    sourceLabel: aiParsed.issuer.isNotEmpty
+                        ? aiParsed.issuer
+                        : 'صورة روشتة',
+                  );
+
+              setDialogState(() {
+                parsed = resolved;
+                final parts = resolved.reminderTime.split(':');
+                if (parts.length == 2) {
+                  chosenTime = TimeOfDay(
+                    hour: int.tryParse(parts[0]) ?? 9,
+                    minute: int.tryParse(parts[1]) ?? 0,
+                  );
+                }
+              });
+            } on AiAssistantException catch (e) {
+              setDialogState(() => scanError = e.message);
+            } catch (_) {
+              setDialogState(() => scanError = 'تعذر قراءة صورة الوصفة.');
+            } finally {
+              if (ctx.mounted) {
+                setDialogState(() => scanningImage = false);
+              }
+            }
+          }
+
           return AlertDialog(
             title: const Text('استيراد وصفة علاجية'),
             content: SingleChildScrollView(
@@ -64,15 +138,41 @@ class _WathaiqiDocumentsScreenState
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Text(
-                    'الصق الرسالة المرسلة من الطبيب أو الصيدلي لإضافتها تلقائياً لتنبيهاتك اليومية:',
+                    'الصق الرسالة المرسلة من الطبيب/الصيدلي، أو التقط/اختر صورة الروشتة أو كود QR:',
                     style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                   ),
+                  const SizedBox(height: 10),
+                  FilledButton.tonalIcon(
+                    onPressed: scanningImage ? null : scanRxPhoto,
+                    icon: scanningImage
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                    label: Text(
+                      scanningImage
+                          ? 'جارٍ استخراج الوصفة بالذكاء الاصطناعي...'
+                          : 'قراءة صورة الروشتة / لقطة QR (AI)',
+                    ),
+                  ),
+                  if (scanError != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      scanError!,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.statusExpired,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   TextField(
                     controller: pasteCtrl,
                     maxLines: 3,
                     decoration: const InputDecoration(
-                      hintText: 'الصق رسالة الوصفة أو رمز WATHAIQI_RX_V1:...',
+                      hintText: 'أو الصق رسالة الوصفة / رمز WATHAIQI_RX_V1:...',
                       border: OutlineInputBorder(),
                     ),
                     onChanged: (val) {

@@ -2,6 +2,7 @@ package com.example.aheeapp
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -19,6 +20,7 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val CALENDAR_CHANNEL = "com.example.aheeapp/calendar"
         private const val SYSTEM_CHANNEL = "com.example.aheeapp/system"
+        private const val ALARM_CHANNEL = "com.example.aheeapp/alarm_sound"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -174,6 +176,90 @@ class MainActivity : FlutterFragmentActivity() {
                         }
                     } catch (_: Exception) {
                         result.success(false)
+                    }
+                }
+
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            ALARM_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "scheduleAlarm" -> {
+                    try {
+                        val id = call.argument<Int>("id") ?: 0
+                        val triggerAtMillis =
+                            call.argument<Number>("triggerAtMillis")?.toLong() ?: 0L
+                        val soundId = call.argument<String>("soundId") ?: "tone_01"
+                        if (triggerAtMillis > System.currentTimeMillis()) {
+                            AlarmSoundScheduler.schedule(
+                                applicationContext,
+                                id,
+                                triggerAtMillis,
+                                soundId
+                            )
+                            result.success(true)
+                        } else {
+                            result.success(false)
+                        }
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+
+                "cancelAlarm" -> {
+                    try {
+                        val id = call.argument<Int>("id") ?: 0
+                        AlarmSoundScheduler.cancel(applicationContext, id)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+
+                "cancelAllAlarms" -> {
+                    try {
+                        AlarmSoundScheduler.cancelAll(applicationContext)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+
+                "playTestAlarm" -> {
+                    try {
+                        val soundId = call.argument<String>("soundId") ?: "tone_01"
+                        val played = MedicationAlarmReceiver.playToneWithAlarmUsage(
+                            applicationContext,
+                            soundId,
+                            loops = 1
+                        )
+                        result.success(played)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+
+                "getAlarmVolumeInfo" -> {
+                    try {
+                        val audioManager =
+                            getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                        if (audioManager == null) {
+                            result.success(null)
+                        } else {
+                            result.success(
+                                mapOf(
+                                    "alarmVolume" to audioManager.getStreamVolume(AudioManager.STREAM_ALARM),
+                                    "maxAlarmVolume" to audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM),
+                                    "ringerMode" to audioManager.ringerMode
+                                )
+                            )
+                        }
+                    } catch (_: Exception) {
+                        result.success(null)
                     }
                 }
 

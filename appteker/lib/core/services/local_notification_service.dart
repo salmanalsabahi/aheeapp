@@ -1,5 +1,8 @@
+import 'dart:io' show Platform;
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
@@ -14,9 +17,12 @@ class LocalNotificationService {
 
   final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
 
-  static const String channelPrefix = 'treatment_alarm_v5';
+  static const MethodChannel _alarmChannel = MethodChannel('com.example.aheeapp/alarm_sound');
+  static const String channelPrefix = 'treatment_alarm_v7';
 
   static String getChannelId(String soundId) => '${channelPrefix}_$soundId';
+
+  static bool get _isAndroid => !kIsWeb && Platform.isAndroid;
 
   /// Deterministic 31-bit FNV-1a hash consistent across app restarts.
   static int stableHash31(String input) {
@@ -28,8 +34,25 @@ class LocalNotificationService {
     return hash & 0x7FFFFFFF;
   }
 
+  static String? _pendingCustomPayload;
+  static void Function(String payload)? onCustomPayload;
+
+  static String? takePendingCustomPayload() {
+    final p = _pendingCustomPayload;
+    _pendingCustomPayload = null;
+    return p;
+  }
+
   void _navigateFromPayload(GlobalKey<NavigatorState> navigatorKey, String? payload) {
     if (payload == null || payload.isEmpty) return;
+    if (payload == 'daily_brief' || payload.startsWith('time_')) {
+      if (onCustomPayload != null) {
+        onCustomPayload!(payload);
+      } else {
+        _pendingCustomPayload = payload;
+      }
+      return;
+    }
     if (payload.startsWith('wathaiqi:')) {
       final docId = payload.substring('wathaiqi:'.length);
       if (docId.isEmpty) return;
@@ -49,7 +72,7 @@ class LocalNotificationService {
     tz.initializeTimeZones();
 
     const AndroidInitializationSettings initializationSettingsAndroid = AndroidInitializationSettings('@mipmap/ic_launcher');
-    
+
     const InitializationSettings initializationSettings = InitializationSettings(
       android: initializationSettingsAndroid,
     );
@@ -68,20 +91,23 @@ class LocalNotificationService {
       await androidPlugin.requestExactAlarmsPermission();
       await androidPlugin.requestFullScreenIntentPermission();
 
-      // Clear any stale/duplicate alarms scheduled by earlier versions
-      // (auto-seeded sample documents, non-deterministic Object.hash IDs, unmasked cancels).
+      // Clear stale channels & alarms when migrating to native USAGE_ALARM audio playback
       final prefs = await SharedPreferences.getInstance();
-      const migrationKey = 'notifications_migrated_v6';
+      const migrationKey = 'notifications_migrated_v7';
       if (prefs.getBool(migrationKey) != true) {
         await flutterLocalNotificationsPlugin.cancelAll();
+        await _cancelAllNativeAlarms();
         for (final sound in AppNotificationSounds.sounds) {
           await androidPlugin.deleteNotificationChannel(channelId: 'treatment_alarm_v3_${sound.id}');
           await androidPlugin.deleteNotificationChannel(channelId: 'treatment_alarm_v4_${sound.id}');
+          await androidPlugin.deleteNotificationChannel(channelId: 'treatment_alarm_v5_${sound.id}');
         }
         await prefs.setBool(migrationKey, true);
       }
 
-      // Pre-create alarm channels for all sounds so Android registers high priority & DND bypass
+      // Pre-create alarm notification channels (visual + vibration only;
+      // alarm audio plays via native MediaPlayer with USAGE_ALARM so OneUI/OEM
+      // vibrate/silent modes never mute it, and normal mode never double-plays).
       for (final sound in AppNotificationSounds.sounds) {
         await _createAlarmChannel(androidPlugin, sound.id);
       }
@@ -95,16 +121,21 @@ class LocalNotificationService {
     }
   }
 
+  Future<void> _cancelAllNativeAlarms() async {
+    if (!_isAndroid) return;
+    try {
+      await _alarmChannel.invokeMethod('cancelAllAlarms');
+    } catch (_) {}
+  }
+
   Future<void> _createAlarmChannel(AndroidFlutterLocalNotificationsPlugin androidPlugin, String soundId) async {
     final soundTitle = AppNotificationSounds.getById(soundId).title;
     final channel = AndroidNotificationChannel(
       getChannelId(soundId),
       'تنبيهات علاج ($soundTitle)',
-      description: 'تنبيهات صوتية لمواعيد العلاج تخترق الصامت والاهتزاز',
+      description: 'تنبيهات مجدولة لمواعيد العلاج والأدوية والوثائق',
       importance: Importance.max,
-      playSound: true,
-      sound: RawResourceAndroidNotificationSound(soundId),
-      audioAttributesUsage: AudioAttributesUsage.alarm,
+      playSound: false,
       enableVibration: true,
       vibrationPattern: Int64List.fromList([0, 250, 200, 250]),
       bypassDnd: true,
@@ -117,12 +148,10 @@ class LocalNotificationService {
     return AndroidNotificationDetails(
       getChannelId(soundId),
       'تنبيهات علاج ($soundTitle)',
-      channelDescription: 'تنبيهات صوتية لمواعيد العلاج تخترق الصامت والاهتزاز',
+      channelDescription: 'تنبيهات مجدولة لمواعيد العلاج والأدوية والوثائق',
       importance: Importance.max,
       priority: Priority.max,
-      playSound: true,
-      sound: RawResourceAndroidNotificationSound(soundId),
-      audioAttributesUsage: AudioAttributesUsage.alarm,
+      playSound: false,
       category: AndroidNotificationCategory.alarm,
       channelBypassDnd: true,
       enableVibration: true,
@@ -142,9 +171,9 @@ class LocalNotificationService {
     String? sound,
   }) async {
     final tz.TZDateTime tzDate = tz.TZDateTime.from(scheduledDate, tz.local);
-    
+
     if (tzDate.isBefore(tz.TZDateTime.now(tz.local))) {
-      return; 
+      return;
     }
 
     final soundId = sound ?? 'tone_01';
@@ -169,6 +198,16 @@ class LocalNotificationService {
       androidScheduleMode: AndroidScheduleMode.alarmClock,
       payload: payload,
     );
+
+    if (_isAndroid) {
+      try {
+        await _alarmChannel.invokeMethod('scheduleAlarm', {
+          'id': safeId,
+          'triggerAtMillis': tzDate.millisecondsSinceEpoch,
+          'soundId': soundId,
+        });
+      } catch (_) {}
+    }
   }
 
   Future<void> showNotification({
@@ -198,11 +237,53 @@ class LocalNotificationService {
       notificationDetails: platformChannelSpecifics,
       payload: payload,
     );
+
+    if (_isAndroid) {
+      try {
+        await _alarmChannel.invokeMethod('playTestAlarm', {
+          'soundId': soundId,
+        });
+      } catch (_) {}
+    }
   }
 
   Future<void> cancelNotification(int id) async {
     final safeId = id & 0x7FFFFFFF;
     await flutterLocalNotificationsPlugin.cancel(id: safeId);
+    if (_isAndroid) {
+      try {
+        await _alarmChannel.invokeMethod('cancelAlarm', {
+          'id': safeId,
+        });
+      } catch (_) {}
+    }
+  }
+
+  static Future<Map<String, int>?> getAlarmVolumeInfo() async {
+    if (!_isAndroid) return null;
+    try {
+      final raw = await _alarmChannel.invokeMethod<Map<dynamic, dynamic>>('getAlarmVolumeInfo');
+      if (raw == null) return null;
+      return {
+        'alarmVolume': (raw['alarmVolume'] as num?)?.toInt() ?? 0,
+        'maxAlarmVolume': (raw['maxAlarmVolume'] as num?)?.toInt() ?? 0,
+        'ringerMode': (raw['ringerMode'] as num?)?.toInt() ?? 2,
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> scheduleTestNotificationIn5Seconds({required String sound}) async {
+    final triggerTime = DateTime.now().add(const Duration(seconds: 5));
+    await _instance.scheduleNotification(
+      id: 9999001,
+      title: 'اختبار صوت منبّه مُنظّم 🔔',
+      body: 'إذا سمعت النغمة الآن وهاتفك على الهزاز، فإن المنبّهات تعمل بنجاح!',
+      scheduledDate: triggerTime,
+      payload: 'daily_brief',
+      sound: sound,
+    );
   }
 
   Future<List<PendingNotificationRequest>> getPendingNotifications() async {

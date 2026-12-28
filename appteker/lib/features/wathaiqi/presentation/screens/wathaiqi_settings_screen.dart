@@ -15,6 +15,7 @@ import 'package:aheeapp/core/widgets/about_developer_dialog.dart';
 import 'package:aheeapp/core/widgets/app_user_guide_screen.dart';
 import 'package:aheeapp/core/workspaces/workspace_manager_sheet.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
+import 'package:aheeapp/features/settings/presentation/widgets/alarm_sound_test_tile.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/app_lock_settings_section.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/battery_optimization_tile.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/notification_sound_picker_sheet.dart';
@@ -270,6 +271,11 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
             ),
           ),
           const BatteryOptimizationTile(accentColor: wathaiqiPrimaryColor),
+          AlarmSoundTestTile(
+            soundId: settings.notificationSound,
+            accentColor: wathaiqiPrimaryColor,
+            enabled: settings.notificationsEnabled,
+          ),
 
           const SizedBox(height: AppSpacing.s24),
           const Divider(),
