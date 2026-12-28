@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aheeapp/core/providers/app_lock_state_provider.dart';
 import 'package:aheeapp/core/providers/service_providers.dart';
 import 'package:aheeapp/core/theme/app_colors.dart';
+import 'package:aheeapp/core/widgets/about_developer_dialog.dart';
+import 'package:aheeapp/core/widgets/app_user_guide_screen.dart';
 import 'package:aheeapp/core/workspaces/workspace_manager_sheet.dart';
 import 'package:aheeapp/core/workspaces/workspace_provider.dart';
 import 'package:aheeapp/core/workspaces/workspace_registry.dart';
@@ -15,11 +17,27 @@ import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_main_lay
 
 /// Unified shell for a single signed-in account, rendering the persistent
 /// header with only the user's enabled workspaces and quick customization access.
-class WorkspaceShellScreen extends ConsumerWidget {
+class WorkspaceShellScreen extends ConsumerStatefulWidget {
   const WorkspaceShellScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<WorkspaceShellScreen> createState() =>
+      _WorkspaceShellScreenState();
+}
+
+class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        showWelcomeTourIfNeeded(context);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final enabledWorkspaces = ref.watch(enabledWorkspacesProvider);
     final activeWorkspace = ref.watch(activeWorkspaceProvider);
     final descriptor = WorkspaceRegistry.of(activeWorkspace);
@@ -174,12 +192,15 @@ class WorkspaceShellScreen extends ConsumerWidget {
                               color: descriptor.accentColor,
                             ),
                             const SizedBox(width: 7),
-                            Text(
-                              descriptor.title,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: descriptor.accentColor,
+                            Flexible(
+                              child: Text(
+                                descriptor.title,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: descriptor.accentColor,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 4),
@@ -206,8 +227,14 @@ class WorkspaceShellScreen extends ConsumerWidget {
                         onSelected: (action) async {
                           if (action == 'manage_workspaces') {
                             await showWorkspaceManagerSheet(context, ref);
+                          } else if (action == 'user_guide') {
+                            await openAppUserGuide(context);
                           } else if (action == 'privacy') {
                             await showPrivacyAndAboutDialog(context);
+                          } else if (action == 'share_app') {
+                            await shareMunazzamApp();
+                          } else if (action == 'rate_app') {
+                            await showAppRatingDialog(context);
                           } else if (action == 'lock') {
                             ref
                                 .read(appLockStateProvider.notifier)
@@ -252,12 +279,42 @@ class WorkspaceShellScreen extends ConsumerWidget {
                             ),
                           ),
                           const PopupMenuItem<String>(
+                            value: 'user_guide',
+                            child: Row(
+                              children: [
+                                Icon(Icons.menu_book_outlined, size: 18),
+                                SizedBox(width: 8),
+                                Text('كيف تستخدم التطبيق؟'),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuItem<String>(
                             value: 'privacy',
                             child: Row(
                               children: [
                                 Icon(Icons.verified_user_outlined, size: 18),
                                 SizedBox(width: 8),
-                                Text('عن التطبيق والخصوصية'),
+                                Text('عن التطبيق والمطور'),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuItem<String>(
+                            value: 'share_app',
+                            child: Row(
+                              children: [
+                                Icon(Icons.share_outlined, size: 18),
+                                SizedBox(width: 8),
+                                Text('مشاركة التطبيق'),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuItem<String>(
+                            value: 'rate_app',
+                            child: Row(
+                              children: [
+                                Icon(Icons.star_outline_rounded, size: 18),
+                                SizedBox(width: 8),
+                                Text('تقييم التطبيق'),
                               ],
                             ),
                           ),

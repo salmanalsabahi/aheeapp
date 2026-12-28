@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:aheeapp/core/widgets/about_developer_dialog.dart';
+import 'package:aheeapp/core/widgets/app_user_guide_screen.dart';
 import 'package:aheeapp/core/widgets/exit_confirmation_dialog.dart';
 import 'package:aheeapp/core/workspaces/workspace_manager_sheet.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
@@ -210,11 +212,32 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => showWorkspaceManagerSheet(context, ref),
           ),
           ListTile(
+            leading: const Icon(Icons.menu_book_outlined, color: AppColors.primary),
+            title: const Text('كيف تستخدم التطبيق؟ (الدليل التفاعلي)'),
+            subtitle: const Text('خطوات مرقّمة لشرح كل المساحات + الجولة الترحيبية'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => openAppUserGuide(context),
+          ),
+          ListTile(
             leading: const Icon(Icons.verified_user_outlined, color: AppColors.primary),
-            title: const Text('عن التطبيق والخصوصية'),
-            subtitle: const Text('تفاصيل الحفظ المحلي والنسخ الاحتياطي والأذونات'),
+            title: const Text('عن التطبيق والمطور والخصوصية'),
+            subtitle: const Text('تطوير سلمان الصباحي · الخصوصية والحفظ المحلي'),
             trailing: const Icon(Icons.arrow_forward_ios, size: 16),
             onTap: () => showPrivacyAndAboutDialog(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.share_outlined, color: AppColors.primary),
+            title: const Text('مشاركة التطبيق'),
+            subtitle: const Text('شارك تطبيق مُنظّم مع زملائك وأصدقائك'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: shareMunazzamApp,
+          ),
+          ListTile(
+            leading: const Icon(Icons.star_outline_rounded, color: Colors.amber),
+            title: const Text('تقييم التطبيق وإرسال رأيك'),
+            subtitle: const Text('قيّم تجربتك أو تواصل مباشرة مع المطور'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => showAppRatingDialog(context),
           ),
 
           const SizedBox(height: AppSpacing.s24),

@@ -5,6 +5,8 @@ import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/workspaces/workspace_provider.dart';
 import 'package:aheeapp/core/workspaces/workspace_registry.dart';
 
+export 'package:aheeapp/core/widgets/about_developer_dialog.dart';
+
 Future<void> showWorkspaceManagerSheet(BuildContext context, WidgetRef ref) {
   return showModalBottomSheet<void>(
     context: context,
@@ -153,52 +155,4 @@ class _WorkspaceManagerSheet extends ConsumerWidget {
       ),
     );
   }
-}
-
-Future<void> showPrivacyAndAboutDialog(BuildContext context) {
-  return showDialog<void>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Row(
-        children: [
-          Icon(Icons.verified_user_outlined, color: AppColors.primary),
-          SizedBox(width: 8),
-          Text('عن التطبيق والخصوصية'),
-        ],
-      ),
-      content: const SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'مُنظّم — منصة متكاملة للوثائق والعيادة والصيدلي وإدارة الوقت.',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-            ),
-            SizedBox(height: 10),
-            Text(
-              '• خصوصية البيانات: جميع بياناتك وسجلات المرضى والوثائق والأدوية تُحفظ محلياً في قاعدة بيانات SQLite مشفّرة الحساب على جهازك ولا تُرفع لأي خادم خارجي بدون اختيارك.',
-              style: TextStyle(fontSize: 12.5, height: 1.5),
-            ),
-            SizedBox(height: 8),
-            Text(
-              '• النسخ الاحتياطي السحابي: عند تفعيل Google Drive اختيارياً يتم حفظ نسخة خاصة بك فقط داخل مساحة تطبيقك في Drive.',
-              style: TextStyle(fontSize: 12.5, height: 1.5),
-            ),
-            SizedBox(height: 8),
-            Text(
-              '• الأذونات المستخدمة: الإشعارات والمنبهات الدقيقة لتنبيهات الدواء والوثائق، والبصمة لقفل التطبيق عند تفعيلها، والتقويم عند طلب المزامنة.',
-              style: TextStyle(fontSize: 12.5, height: 1.5),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        FilledButton(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('إغلاق'),
-        ),
-      ],
-    ),
-  );
 }
