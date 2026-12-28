@@ -18,7 +18,6 @@ class AuthScreen extends ConsumerStatefulWidget {
 class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
   final _fullNameController = TextEditingController();
-  final _identifierController = TextEditingController();
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -33,7 +32,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   @override
   void dispose() {
     _fullNameController.dispose();
-    _identifierController.dispose();
     _phoneController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
@@ -79,7 +77,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             .toList();
         await notifier.register(
           fullName: _fullNameController.text,
-          identifier: _identifierController.text,
+          identifier: _phoneController.text,
           phone: _phoneController.text,
           password: _passwordController.text,
           role: orderedEnabled.contains(AppWorkspace.doctor)
@@ -90,7 +88,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         );
       } else {
         await notifier.login(
-          identifier: _identifierController.text,
+          identifier: _phoneController.text,
           password: _passwordController.text,
         );
       }
@@ -182,7 +180,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   Text(
                     isRegisterMode
                         ? 'اختر الأنظمة التي تناسب استخدامك لتظهر لك فقط بدون أي ازدحام، ويمكنك تعديلها لاحقاً من الإعدادات.'
-                        : 'أدخل اسم المستخدم أو البريد الإلكتروني وكلمة المرور لفتح حسابك.',
+                        : 'أدخل رقم الهاتف وكلمة المرور لفتح حسابك.',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: AppColors.textSecondary,
@@ -382,42 +380,31 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                   const SizedBox(height: AppSpacing.s12),
                                 ],
                                 TextFormField(
-                                  controller: _identifierController,
+                                  controller: _phoneController,
                                   textInputAction: TextInputAction.next,
-                                  keyboardType: TextInputType.emailAddress,
+                                  keyboardType: TextInputType.phone,
+                                  autofillHints: const [
+                                    AutofillHints.telephoneNumber,
+                                  ],
                                   decoration: InputDecoration(
-                                    labelText:
-                                        'اسم المستخدم أو البريد الإلكتروني',
-                                    prefixIcon:
-                                        const Icon(Icons.alternate_email),
+                                    labelText: 'رقم الهاتف',
+                                    hintText: 'مثال: 771234567',
+                                    prefixIcon: const Icon(
+                                      Icons.phone_android_rounded,
+                                    ),
                                     border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                   ),
                                   validator: (val) {
-                                    if (val == null || val.trim().length < 3) {
-                                      return 'الرجاء إدخال اسم مستخدم صالح (3 أحرف على الأقل)';
+                                    if (val == null ||
+                                        !AuthRepository.isValidPhone(val)) {
+                                      return 'الرجاء إدخال رقم هاتف صحيح (7 إلى 15 رقماً)';
                                     }
                                     return null;
                                   },
                                 ),
                                 const SizedBox(height: AppSpacing.s12),
-                                if (isRegisterMode) ...[
-                                  TextFormField(
-                                    controller: _phoneController,
-                                    textInputAction: TextInputAction.next,
-                                    keyboardType: TextInputType.phone,
-                                    decoration: InputDecoration(
-                                      labelText: 'رقم الجوال (اختياري)',
-                                      prefixIcon:
-                                          const Icon(Icons.phone_outlined),
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: AppSpacing.s12),
-                                ],
                                 TextFormField(
                                   controller: _passwordController,
                                   obscureText: _obscurePassword,

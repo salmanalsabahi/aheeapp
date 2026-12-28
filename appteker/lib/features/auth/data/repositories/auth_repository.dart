@@ -30,6 +30,36 @@ class AuthRepository {
     return raw.trim().toLowerCase();
   }
 
+  static String normalizePhone(String raw) {
+    const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+    const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
+    final buffer = StringBuffer();
+    for (final rune in raw.trim().runes) {
+      final ch = String.fromCharCode(rune);
+      final arIdx = arabicDigits.indexOf(ch);
+      if (arIdx != -1) {
+        buffer.write(arIdx);
+        continue;
+      }
+      final faIdx = persianDigits.indexOf(ch);
+      if (faIdx != -1) {
+        buffer.write(faIdx);
+        continue;
+      }
+      if (ch == '+' && buffer.isEmpty) {
+        buffer.write('+');
+      } else if (RegExp(r'\d').hasMatch(ch)) {
+        buffer.write(ch);
+      }
+    }
+    return buffer.toString();
+  }
+
+  static bool isValidPhone(String raw) {
+    final normalized = normalizePhone(raw);
+    return RegExp(r'^\+?\d{7,15}$').hasMatch(normalized);
+  }
+
   Future<AppUser> registerAccount({
     required String fullName,
     required String identifier,
@@ -38,15 +68,16 @@ class AuthRepository {
     required UserRole role,
   }) async {
     final cleanName = fullName.trim();
-    final cleanIdentifier = normalizeIdentifier(identifier);
-    final cleanPhone = phone?.trim();
+    final rawPhoneInput =
+        (phone != null && phone.trim().isNotEmpty) ? phone : identifier;
+    final cleanPhone = normalizePhone(rawPhoneInput);
 
     if (cleanName.length < 2) {
       throw const AuthException('الرجاء إدخال الاسم الكامل (حرفان على الأقل).');
     }
-    if (cleanIdentifier.length < 3) {
+    if (!isValidPhone(cleanPhone)) {
       throw const AuthException(
-        'الرجاء إدخال اسم مستخدم أو بريد إلكتروني صالح (3 أحرف على الأقل).',
+        'الرجاء إدخال رقم هاتف صحيح (من 7 إلى 15 رقماً).',
       );
     }
     if (password.length < 6) {
@@ -60,13 +91,14 @@ class AuthRepository {
     final existing = await db.query(
       DatabaseConstants.tableUsers,
       columns: [DatabaseConstants.colId],
-      where: '${DatabaseConstants.colIdentifier} = ?',
-      whereArgs: [cleanIdentifier],
+      where:
+          '${DatabaseConstants.colIdentifier} = ? OR ${DatabaseConstants.colPhone} = ?',
+      whereArgs: [cleanPhone, cleanPhone],
       limit: 1,
     );
     if (existing.isNotEmpty) {
       throw const AuthException(
-        'يوجد حساب مسجّل مسبقًا بنفس البريد أو اسم المستخدم.',
+        'يوجد حساب مسجّل مسبقاً بنفس رقم الهاتف.',
       );
     }
 
@@ -80,9 +112,8 @@ class AuthRepository {
       {
         DatabaseConstants.colId: id,
         DatabaseConstants.colFullName: cleanName,
-        DatabaseConstants.colIdentifier: cleanIdentifier,
-        DatabaseConstants.colPhone:
-            (cleanPhone == null || cleanPhone.isEmpty) ? null : cleanPhone,
+        DatabaseConstants.colIdentifier: cleanPhone,
+        DatabaseConstants.colPhone: cleanPhone,
         DatabaseConstants.colPasswordHash: hash,
         DatabaseConstants.colPasswordSalt: salt,
         DatabaseConstants.colRole: role.dbValue,
@@ -95,8 +126,8 @@ class AuthRepository {
     return AppUser(
       id: id,
       fullName: cleanName,
-      identifier: cleanIdentifier,
-      phone: (cleanPhone == null || cleanPhone.isEmpty) ? null : cleanPhone,
+      identifier: cleanPhone,
+      phone: cleanPhone,
       role: role,
       createdAt: now,
       updatedAt: now,
@@ -107,24 +138,33 @@ class AuthRepository {
     required String identifier,
     required String password,
   }) async {
-    final cleanIdentifier = normalizeIdentifier(identifier);
-    if (cleanIdentifier.isEmpty || password.isEmpty) {
+    final cleanPhone = normalizePhone(identifier);
+    final legacyIdentifier = normalizeIdentifier(identifier);
+    if ((cleanPhone.isEmpty && legacyIdentifier.isEmpty) || password.isEmpty) {
       throw const AuthException(
-        'الرجاء إدخال البريد/اسم المستخدم وكلمة المرور.',
+        'الرجاء إدخال رقم الهاتف وكلمة المرور.',
       );
     }
 
     final db = await _appDatabase.database;
-    final rows = await db.query(
-      DatabaseConstants.tableUsers,
-      where: '${DatabaseConstants.colIdentifier} = ?',
-      whereArgs: [cleanIdentifier],
-      limit: 1,
-    );
+    final rows = cleanPhone.isNotEmpty
+        ? await db.query(
+            DatabaseConstants.tableUsers,
+            where:
+                '${DatabaseConstants.colIdentifier} = ? OR ${DatabaseConstants.colPhone} = ? OR ${DatabaseConstants.colIdentifier} = ?',
+            whereArgs: [cleanPhone, cleanPhone, legacyIdentifier],
+            limit: 1,
+          )
+        : await db.query(
+            DatabaseConstants.tableUsers,
+            where: '${DatabaseConstants.colIdentifier} = ?',
+            whereArgs: [legacyIdentifier],
+            limit: 1,
+          );
 
     if (rows.isEmpty) {
       throw const AuthException(
-        'بيانات الدخول غير صحيحة. تأكد من الحساب وكلمة المرور.',
+        'بيانات الدخول غير صحيحة. تأكد من رقم الهاتف وكلمة المرور.',
       );
     }
 
@@ -135,7 +175,7 @@ class AuthRepository {
 
     if (!_constantTimeEquals(storedHash, computedHash)) {
       throw const AuthException(
-        'بيانات الدخول غير صحيحة. تأكد من الحساب وكلمة المرور.',
+        'بيانات الدخول غير صحيحة. تأكد من رقم الهاتف وكلمة المرور.',
       );
     }
 
