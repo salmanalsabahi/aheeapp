@@ -113,8 +113,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final hasAccounts =
-        ref.watch(hasRegisteredAccountsProvider).asData?.value ?? false;
+    final hasAccountsAsync = ref.watch(hasRegisteredAccountsProvider);
+    if (_isRegisterModeOverride == null && hasAccountsAsync.isLoading) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final hasAccounts = hasAccountsAsync.asData?.value ?? false;
     final isRegisterMode = _isRegisterModeOverride ?? !hasAccounts;
     final accent = _activeAccentFor(isRegisterMode);
 
@@ -506,24 +511,44 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               AppColors.statusExpired.withValues(alpha: 0.35),
                         ),
                       ),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Icon(
-                            Icons.error_outline,
-                            color: AppColors.statusExpired,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _errorMessage!,
-                              style: const TextStyle(
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.error_outline,
                                 color: AppColors.statusExpired,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _errorMessage!,
+                                  style: const TextStyle(
+                                    color: AppColors.statusExpired,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (isRegisterMode &&
+                              _errorMessage!.contains('مسجّل مسبقاً')) ...[
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: TextButton.icon(
+                                onPressed: () => setState(() {
+                                  _isRegisterModeOverride = false;
+                                  _errorMessage = null;
+                                }),
+                                icon: const Icon(Icons.login_rounded, size: 18),
+                                label: const Text('تسجيل الدخول بهذا الرقم'),
                               ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),

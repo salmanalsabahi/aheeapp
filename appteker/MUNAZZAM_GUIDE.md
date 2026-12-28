@@ -2,7 +2,7 @@
 
 **المطور:** سلمان الصباحي — مطور برمجيات متكامل (Full-Stack Developer) ومطور تطبيقات Flutter  
 **التواصل:** `774974712` | `salmanalsabahi775@gmail.com`  
-**معرّف الحزمة (Android Package ID):** `com.salmanalsabahi.munazzam`
+**معرّف الحزمة (Android Package ID):** `com.example.aheeapp`
 
 ---
 
@@ -152,8 +152,9 @@ flutter build apk --release
 
 ### تجهيز نسخة النشر على Google Play (Release)
 1. انسخ ملف `android/key.properties.example` إلى `android/key.properties` وضع بيانات مفتاح التوقيع الخاص بك (`.jks`).
-2. تأكد من رقم النسخة في `pubspec.yaml` (`version: 1.0.0+1`).
-3. أنشئ حزمة المتجر الرسمية عبر:
+2. *(عند الرفع لأول مرة على متجر Google Play فقط)* غيّر `applicationId` في `android/app/build.gradle.kts` من `com.example.aheeapp` إلى معرّف خاص بك مثل `com.salmanalsabahi.munazzam` (تنبيه: تغيير المعرّف يُثبّت تطبيقاً منفصلاً على الهاتف، لذلك أبقيناه `com.example.aheeapp` للحفاظ على بيانات نسختك المثبّتة حالياً).
+3. تأكد من رقم النسخة في `pubspec.yaml` (`version: 1.0.0+1`).
+4. أنشئ حزمة المتجر الرسمية عبر:
    ```bash
    flutter build appbundle --release
    ```
