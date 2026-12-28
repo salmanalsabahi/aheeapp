@@ -18,7 +18,10 @@ import 'package:aheeapp/features/wathaiqi/presentation/providers/wathaiqi_provid
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_document_details_screen.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_main_layout_screen.dart';
 
-Future<void> showGlobalSearchSheet(BuildContext context) {
+Future<void> showGlobalSearchSheet(
+  BuildContext context, {
+  AppWorkspace? scopeWorkspace,
+}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -27,12 +30,14 @@ Future<void> showGlobalSearchSheet(BuildContext context) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
-    builder: (_) => const _GlobalSearchSheet(),
+    builder: (_) => _GlobalSearchSheet(scopeWorkspace: scopeWorkspace),
   );
 }
 
 class _GlobalSearchSheet extends ConsumerStatefulWidget {
-  const _GlobalSearchSheet();
+  final AppWorkspace? scopeWorkspace;
+
+  const _GlobalSearchSheet({this.scopeWorkspace});
 
   @override
   ConsumerState<_GlobalSearchSheet> createState() => _GlobalSearchSheetState();
@@ -41,6 +46,7 @@ class _GlobalSearchSheet extends ConsumerStatefulWidget {
 class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
+  late bool _onlyScopedWorkspace = widget.scopeWorkspace != null;
 
   @override
   void dispose() {
@@ -48,17 +54,41 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
     super.dispose();
   }
 
+  String _titleForScope(AppWorkspace? scope) => switch (scope) {
+        AppWorkspace.documents => 'بحث في وثائقي والالتزامات',
+        AppWorkspace.doctor => 'بحث في الدكتور والعيادة',
+        AppWorkspace.pharmacist => 'بحث في الصيدلي ومندوب التوزيع',
+        AppWorkspace.timeManagement => 'بحث في إدارة الوقت والمهام',
+        null => 'بحث شامل في كل المساحات',
+      };
+
+  String _hintForScope(AppWorkspace? scope) => switch (scope) {
+        AppWorkspace.documents => 'ابحث في الوثائق، الجهات، الأرقام، والملاحظات...',
+        AppWorkspace.doctor => 'ابحث باسم المريض، رقم الهاتف، أو العلاج...',
+        AppWorkspace.pharmacist =>
+          'ابحث في الأدوية، الصرف، الصيدليات، أو التشغيلات...',
+        AppWorkspace.timeManagement => 'ابحث في المهام اليومية، التصنيف، أو الوقت...',
+        null => 'ابحث في الوثائق، المرضى، الأدوية، والمهام...',
+      };
+
   @override
   Widget build(BuildContext context) {
     final enabled = ref.watch(enabledWorkspacesProvider);
-    final docs = enabled.contains(AppWorkspace.documents)
+    final activeScope = _onlyScopedWorkspace ? widget.scopeWorkspace : null;
+    final scopedDescriptor =
+        activeScope != null ? WorkspaceRegistry.of(activeScope) : null;
+
+    bool includes(AppWorkspace ws) =>
+        activeScope != null ? activeScope == ws : enabled.contains(ws);
+
+    final docs = includes(AppWorkspace.documents)
         ? (ref.watch(wathaiqiDocumentsProvider).asData?.value ??
             const <WathaiqiDocument>[])
         : const <WathaiqiDocument>[];
-    final patients = enabled.contains(AppWorkspace.doctor)
+    final patients = includes(AppWorkspace.doctor)
         ? (ref.watch(patientsProvider).asData?.value ?? const <Patient>[])
         : const <Patient>[];
-    final dashboard = enabled.contains(AppWorkspace.doctor)
+    final dashboard = includes(AppWorkspace.doctor)
         ? ref.watch(dashboardProvider).asData?.value
         : null;
     final treatments = dashboard == null
@@ -68,12 +98,13 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
             ...dashboard.endingSoonTreatments,
             ...dashboard.expiredTreatments,
           ];
-    final pharmacyData = enabled.contains(AppWorkspace.pharmacist)
+    final pharmacyData = includes(AppWorkspace.pharmacist)
         ? ref.watch(pharmacistWorkspaceProvider).asData?.value
         : null;
     final drugs = pharmacyData?.drugs ?? const <PharmacyDrugItem>[];
     final dispenses = pharmacyData?.dispenses ?? const <DispenseRecord>[];
-    final tasks = enabled.contains(AppWorkspace.timeManagement)
+    final repDrops = pharmacyData?.repDrops ?? const <RepStockDrop>[];
+    final tasks = includes(AppWorkspace.timeManagement)
         ? (ref.watch(timeManagementWorkspaceProvider).asData?.value.tasks ??
             const <TimeTaskItem>[])
         : const <TimeTaskItem>[];
@@ -122,7 +153,9 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
             .toList();
 
     final matchedDrugs = q.isEmpty
-        ? const <PharmacyDrugItem>[]
+        ? (activeScope == AppWorkspace.pharmacist
+            ? drugs.take(4).toList()
+            : const <PharmacyDrugItem>[])
         : drugs
             .where(
               (d) =>
@@ -135,7 +168,9 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
             .toList();
 
     final matchedDispenses = q.isEmpty
-        ? const <DispenseRecord>[]
+        ? (activeScope == AppWorkspace.pharmacist
+            ? dispenses.take(3).toList()
+            : const <DispenseRecord>[])
         : dispenses
             .where(
               (r) =>
@@ -146,8 +181,23 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
             .take(6)
             .toList();
 
+    final matchedRepDrops = q.isEmpty
+        ? (activeScope == AppWorkspace.pharmacist
+            ? repDrops.take(4).toList()
+            : const <RepStockDrop>[])
+        : repDrops
+            .where(
+              (r) =>
+                  r.pharmacyName.toLowerCase().contains(q) ||
+                  r.drugName.toLowerCase().contains(q) ||
+                  r.batchNumber.toLowerCase().contains(q) ||
+                  r.pharmacyPhone.toLowerCase().contains(q),
+            )
+            .take(8)
+            .toList();
+
     final matchedTasks = q.isEmpty
-        ? tasks.where((t) => !t.isDone).take(3).toList()
+        ? tasks.where((t) => !t.isDone).take(activeScope == AppWorkspace.timeManagement ? 6 : 3).toList()
         : tasks
             .where(
               (t) =>
@@ -163,7 +213,10 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
         matchedTreatments.length +
         matchedDrugs.length +
         matchedDispenses.length +
+        matchedRepDrops.length +
         matchedTasks.length;
+
+    final accentColor = scopedDescriptor?.accentColor ?? AppColors.primary;
 
     return Padding(
       padding: EdgeInsets.only(
@@ -177,38 +230,75 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
         builder: (context, scrollController) => Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _searchCtrl,
-                      autofocus: true,
-                      onChanged: (v) => setState(() => _query = v),
-                      decoration: InputDecoration(
-                        hintText:
-                            'ابحث في الوثائق، المرضى، الأدوية، والمهام...',
-                        prefixIcon: const Icon(Icons.search),
-                        suffixIcon: _query.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear, size: 18),
-                                onPressed: () {
-                                  _searchCtrl.clear();
-                                  setState(() => _query = '');
-                                },
-                              )
-                            : null,
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
+                  Row(
+                    children: [
+                      Icon(
+                        scopedDescriptor?.icon ?? Icons.search_rounded,
+                        size: 19,
+                        color: accentColor,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _titleForScope(activeScope),
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.bold,
+                            color: accentColor,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    ),
+                      if (widget.scopeWorkspace != null && enabled.length > 1)
+                        ChoiceChip(
+                          label: Text(
+                            _onlyScopedWorkspace ? 'بحث في الكل' : 'هذا القسم فقط',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          selected: !_onlyScopedWorkspace,
+                          onSelected: (_) => setState(
+                            () => _onlyScopedWorkspace = !_onlyScopedWorkspace,
+                          ),
+                        ),
+                    ],
                   ),
-                  const SizedBox(width: 6),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('إغلاق'),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _searchCtrl,
+                          autofocus: true,
+                          onChanged: (v) => setState(() => _query = v),
+                          decoration: InputDecoration(
+                            hintText: _hintForScope(activeScope),
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: _query.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear, size: 18),
+                                    onPressed: () {
+                                      _searchCtrl.clear();
+                                      setState(() => _query = '');
+                                    },
+                                  )
+                                : null,
+                            isDense: true,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('إغلاق'),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -221,7 +311,9 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
                         padding: const EdgeInsets.all(24),
                         child: Text(
                           q.isEmpty
-                              ? 'اكتب كلمة للبحث في جميع مساحاتك المفعّلة.'
+                              ? (activeScope != null
+                                  ? 'لا توجد بيانات محفوظة في ${WorkspaceRegistry.of(activeScope).title} بعد.'
+                                  : 'اكتب كلمة للبحث في جميع مساحاتك المفعّلة.')
                               : 'لا توجد نتائج مطابقة لـ «$_query»',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
@@ -236,11 +328,13 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
                       padding: const EdgeInsets.all(16),
                       children: [
                         if (q.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.only(bottom: 10),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
                             child: Text(
-                              'وصول سريع من مساحاتك:',
-                              style: TextStyle(
+                              activeScope != null
+                                  ? 'وصول سريع داخل ${WorkspaceRegistry.of(activeScope).shortTitle}:'
+                                  : 'وصول سريع من مساحاتك:',
+                              style: const TextStyle(
                                 fontSize: 12,
                                 color: AppColors.textSecondary,
                                 fontWeight: FontWeight.w600,
@@ -317,9 +411,10 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
                           ),
                         ],
                         if (matchedDrugs.isNotEmpty ||
-                            matchedDispenses.isNotEmpty) ...[
+                            matchedDispenses.isNotEmpty ||
+                            matchedRepDrops.isNotEmpty) ...[
                           const _GroupHeader(
-                            title: 'الصيدلي والمخزون',
+                            title: 'الصيدلي ومندوب التوزيع',
                             color: Color(0xFF0D9488),
                           ),
                           ...matchedDrugs.map(
@@ -343,6 +438,21 @@ class _GlobalSearchSheetState extends ConsumerState<_GlobalSearchSheet> {
                               color: const Color(0xFF0D9488),
                               title: '${r.patientName} — ${r.drugName}',
                               subtitle: r.dosageInstruction,
+                              onTap: () {
+                                ref
+                                    .read(activeWorkspaceProvider.notifier)
+                                    .setWorkspace(AppWorkspace.pharmacist);
+                                Navigator.of(context).pop();
+                              },
+                            ),
+                          ),
+                          ...matchedRepDrops.map(
+                            (r) => _SearchTile(
+                              icon: Icons.local_shipping_outlined,
+                              color: const Color(0xFF0D9488),
+                              title: '${r.pharmacyName} · ${r.drugName}',
+                              subtitle:
+                                  'نزل: ${r.totalDeliveredWithBonus} · صرف: ${r.soldQty} · باقي: ${r.remainingQty}',
                               onTap: () {
                                 ref
                                     .read(activeWorkspaceProvider.notifier)

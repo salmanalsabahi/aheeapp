@@ -91,6 +91,28 @@ Future<Database> _openInMemoryV4Db() async {
         ''');
 
         await db.execute('''
+          CREATE TABLE ${DatabaseConstants.tablePharmacyRepDrops} (
+            ${DatabaseConstants.colId} TEXT PRIMARY KEY,
+            ${DatabaseConstants.colUserId} TEXT NOT NULL,
+            ${DatabaseConstants.colPharmacyName} TEXT NOT NULL,
+            ${DatabaseConstants.colPharmacyPhone} TEXT NOT NULL DEFAULT '',
+            ${DatabaseConstants.colDrugName} TEXT NOT NULL,
+            ${DatabaseConstants.colBatchNumber} TEXT NOT NULL DEFAULT '',
+            ${DatabaseConstants.colExpiryDate} TEXT,
+            ${DatabaseConstants.colDeliveredQty} INTEGER NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colBonusQty} INTEGER NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colSoldQty} INTEGER NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colReturnedQty} INTEGER NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colUnitPrice} REAL NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colPaidAmount} REAL NOT NULL DEFAULT 0,
+            ${DatabaseConstants.colNotes} TEXT NOT NULL DEFAULT '',
+            ${DatabaseConstants.colDroppedAt} TEXT NOT NULL,
+            ${DatabaseConstants.colUpdatedAt} TEXT NOT NULL,
+            FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
+          )
+        ''');
+
+        await db.execute('''
           CREATE TABLE ${DatabaseConstants.tableTimeTasks} (
             ${DatabaseConstants.colId} TEXT PRIMARY KEY,
             ${DatabaseConstants.colUserId} TEXT NOT NULL,
@@ -191,6 +213,31 @@ void main() {
     final updatedDrugs = await repo.getDrugs('u1');
     expect(updatedDrugs.single.stockCount, 9);
     expect((await repo.getDispenses('u1')).length, 1);
+
+    await repo.recordRepDrop(
+      'u1',
+      RepStockDrop(
+        id: 'rep1',
+        pharmacyName: 'صيدلية الشفاء',
+        drugName: 'Panadol Extra',
+        deliveredQty: 5,
+        bonusQty: 1,
+        soldQty: 2,
+        returnedQty: 0,
+        unitPrice: 1500,
+        paidAmount: 2000,
+        droppedAt: DateTime(2026, 12, 28),
+        updatedAt: DateTime(2026, 12, 28),
+      ),
+      deductFromWarehouse: true,
+    );
+
+    final afterRepDrugs = await repo.getDrugs('u1');
+    expect(afterRepDrugs.single.stockCount, 3); // 9 - (5 + 1)
+    final drops = await repo.getRepDrops('u1');
+    expect(drops.length, 1);
+    expect(drops.single.remainingQty, 4); // (5 + 1) - 2
+    expect(drops.single.remainingBalance, 1000); // (2 * 1500) - 2000
 
     await db.close();
   });

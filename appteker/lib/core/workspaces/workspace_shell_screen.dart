@@ -16,6 +16,7 @@ import 'package:aheeapp/core/workspaces/workspace_registry.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import 'package:aheeapp/features/main_layout/presentation/screens/main_layout_screen.dart';
 import 'package:aheeapp/features/pharmacist/presentation/screens/pharmacist_workspace_screen.dart';
+import 'package:aheeapp/features/settings/presentation/widgets/backup_settings_section.dart';
 import 'package:aheeapp/features/time_management/presentation/screens/time_management_workspace_screen.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_main_layout_screen.dart';
 
@@ -248,9 +249,12 @@ class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
                     const Spacer(),
 
                     IconButton(
-                      tooltip: 'بحث شامل',
+                      tooltip: 'بحث في ${descriptor.shortTitle}',
                       visualDensity: VisualDensity.compact,
-                      onPressed: () => showGlobalSearchSheet(context),
+                      onPressed: () => showGlobalSearchSheet(
+                        context,
+                        scopeWorkspace: activeWorkspace,
+                      ),
                       icon: Icon(
                         Icons.search_rounded,
                         size: 21,
@@ -259,9 +263,12 @@ class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
                     ),
 
                     IconButton(
-                      tooltip: 'ملخص يومي الذكي',
+                      tooltip: 'ملخص اليوم — ${descriptor.shortTitle}',
                       visualDensity: VisualDensity.compact,
-                      onPressed: () => showSmartDailyBriefSheet(context),
+                      onPressed: () => showSmartDailyBriefSheet(
+                        context,
+                        scopeWorkspace: activeWorkspace,
+                      ),
                       icon: Icon(
                         Icons.today_rounded,
                         size: 21,
@@ -280,6 +287,11 @@ class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
                         onSelected: (action) async {
                           if (action == 'daily_brief') {
                             await showSmartDailyBriefSheet(context);
+                          } else if (action == 'backup') {
+                            await showBackupSettingsSheet(
+                              context,
+                              accentColor: descriptor.accentColor,
+                            );
                           } else if (action == 'manage_workspaces') {
                             await showWorkspaceManagerSheet(context, ref);
                           } else if (action == 'user_guide') {
@@ -330,6 +342,16 @@ class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
                                 Icon(Icons.today_rounded, size: 18),
                                 SizedBox(width: 8),
                                 Text('ملخص يومي الذكي'),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuItem<String>(
+                            value: 'backup',
+                            child: Row(
+                              children: [
+                                Icon(Icons.cloud_upload_outlined, size: 18),
+                                SizedBox(width: 8),
+                                Text('النسخ الاحتياطي (Google Drive)'),
                               ],
                             ),
                           ),

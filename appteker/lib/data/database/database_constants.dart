@@ -1,5 +1,5 @@
 class DatabaseConstants {
-  static const int schemaVersion = 5;
+  static const int schemaVersion = 7;
   static const String databaseName = 'aheeapp.db';
 
   // Tables
@@ -10,6 +10,7 @@ class DatabaseConstants {
   static const String tableWathaiqiDocuments = 'wathaiqi_documents';
   static const String tablePharmacyDrugs = 'pharmacy_drugs';
   static const String tablePharmacyDispenses = 'pharmacy_dispenses';
+  static const String tablePharmacyRepDrops = 'pharmacy_rep_drops';
   static const String tableTimeTasks = 'time_tasks';
   static const String tableTimeFocusStats = 'time_focus_stats';
 
@@ -79,6 +80,15 @@ class DatabaseConstants {
   static const String colDosageInstruction = 'dosage_instruction';
   static const String colDurationDays = 'duration_days';
   static const String colDispensedAt = 'dispensed_at';
+  static const String colPharmacyName = 'pharmacy_name';
+  static const String colPharmacyPhone = 'pharmacy_phone';
+  static const String colDeliveredQty = 'delivered_qty';
+  static const String colBonusQty = 'bonus_qty';
+  static const String colSoldQty = 'sold_qty';
+  static const String colReturnedQty = 'returned_qty';
+  static const String colUnitPrice = 'unit_price';
+  static const String colPaidAmount = 'paid_amount';
+  static const String colDroppedAt = 'dropped_at';
 
   // Time Management Columns
   static const String colScheduledTime = 'scheduled_time';

@@ -43,7 +43,13 @@ class TimeManagementWorkspaceNotifier
     return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
   }
 
-  String? get _currentUserId => ref.watch(authProvider).asData?.value?.id;
+  Future<String?> _resolveUserId() async {
+    final current = ref.read(authProvider).asData?.value?.id;
+    if (current != null && current.isNotEmpty) return current;
+    final resolved = await ref.read(authProvider.future);
+    final id = resolved?.id;
+    return (id != null && id.isNotEmpty) ? id : null;
+  }
 
   Future<void> _enqueueNotif(Future<void> Function() fn) {
     final next = _notifChain.then((_) => fn()).catchError((_) {});
@@ -152,8 +158,9 @@ class TimeManagementWorkspaceNotifier
 
   @override
   Future<TimeManagementWorkspaceData> build() async {
-    final userId = _currentUserId;
-    if (userId == null) {
+    final user = await ref.watch(authProvider.future);
+    final userId = user?.id;
+    if (userId == null || userId.isEmpty) {
       return const TimeManagementWorkspaceData();
     }
     final repo = ref.read(timeManagementRepositoryProvider);
@@ -182,14 +189,16 @@ class TimeManagementWorkspaceNotifier
   }
 
   Future<void> addTask(TimeTaskItem task) async {
-    final userId = ref.read(authProvider).asData?.value?.id;
-    if (userId == null) return;
+    final userId = await _resolveUserId();
+    if (userId == null) {
+      throw StateError('يرجى تسجيل الدخول أولاً لحفظ المهمة.');
+    }
     await ref.read(timeManagementRepositoryProvider).upsertTask(userId, task);
     await _reload(userId);
   }
 
   Future<void> toggleTaskDone(String taskId, bool isDone) async {
-    final userId = ref.read(authProvider).asData?.value?.id;
+    final userId = await _resolveUserId();
     if (userId == null) return;
     await ref
         .read(timeManagementRepositoryProvider)
@@ -198,7 +207,7 @@ class TimeManagementWorkspaceNotifier
   }
 
   Future<void> deleteTask(String taskId) async {
-    final userId = ref.read(authProvider).asData?.value?.id;
+    final userId = await _resolveUserId();
     if (userId == null) return;
     await ref
         .read(timeManagementRepositoryProvider)
@@ -207,7 +216,7 @@ class TimeManagementWorkspaceNotifier
   }
 
   Future<void> recordCompletedSession(int minutes) async {
-    final userId = ref.read(authProvider).asData?.value?.id;
+    final userId = await _resolveUserId();
     if (userId == null) return;
     await ref
         .read(timeManagementRepositoryProvider)

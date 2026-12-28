@@ -11,6 +11,7 @@ import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart'
 import 'package:aheeapp/features/dashboard/presentation/providers/dashboard_provider.dart';
 import 'package:aheeapp/features/pharmacist/domain/entities/pharmacy_models.dart';
 import 'package:aheeapp/features/pharmacist/presentation/providers/pharmacist_provider.dart';
+import 'package:aheeapp/features/pharmacist/presentation/providers/pharmacist_settings_provider.dart';
 import 'package:aheeapp/features/time_management/domain/entities/time_management_models.dart';
 import 'package:aheeapp/features/time_management/presentation/providers/time_management_provider.dart';
 import 'package:aheeapp/features/treatments/domain/entities/treatment.dart';
@@ -18,7 +19,10 @@ import 'package:aheeapp/features/wathaiqi/domain/entities/wathaiqi_document.dart
 import 'package:aheeapp/features/wathaiqi/presentation/providers/wathaiqi_provider.dart';
 import 'package:aheeapp/features/wathaiqi/presentation/screens/wathaiqi_main_layout_screen.dart';
 
-Future<void> showSmartDailyBriefSheet(BuildContext context) {
+Future<void> showSmartDailyBriefSheet(
+  BuildContext context, {
+  AppWorkspace? scopeWorkspace,
+}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -27,12 +31,14 @@ Future<void> showSmartDailyBriefSheet(BuildContext context) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
-    builder: (_) => const _SmartDailyBriefSheet(),
+    builder: (_) => _SmartDailyBriefSheet(scopeWorkspace: scopeWorkspace),
   );
 }
 
 class _SmartDailyBriefSheet extends ConsumerStatefulWidget {
-  const _SmartDailyBriefSheet();
+  final AppWorkspace? scopeWorkspace;
+
+  const _SmartDailyBriefSheet({this.scopeWorkspace});
 
   @override
   ConsumerState<_SmartDailyBriefSheet> createState() =>
@@ -43,6 +49,7 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
   bool _aiBusy = false;
   AiDailyBrief? _aiBrief;
   String? _aiError;
+  late bool _onlyScopedWorkspace = widget.scopeWorkspace != null;
 
   Future<void> _runAiPrioritizer({
     required String userName,
@@ -92,14 +99,31 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).asData?.value;
     final enabled = ref.watch(enabledWorkspacesProvider);
-    final wathaiqiDocs = ref.watch(wathaiqiDocumentsProvider).asData?.value ?? [];
+    final activeScope = _onlyScopedWorkspace ? widget.scopeWorkspace : null;
+    final scopedDescriptor =
+        activeScope != null ? WorkspaceRegistry.of(activeScope) : null;
+    final accentColor = scopedDescriptor?.accentColor ?? AppColors.primary;
+
+    bool includes(AppWorkspace ws) =>
+        activeScope != null ? activeScope == ws : enabled.contains(ws);
+
+    final wathaiqiDocs = includes(AppWorkspace.documents)
+        ? (ref.watch(wathaiqiDocumentsProvider).asData?.value ??
+            const <WathaiqiDocument>[])
+        : const <WathaiqiDocument>[];
     final wathaiqiSettings = ref.watch(wathaiqiSettingsProvider);
-    final clinicData = ref.watch(dashboardProvider).asData?.value;
-    final pharmacyData = ref.watch(pharmacistWorkspaceProvider).asData?.value;
-    final timeData = ref.watch(timeManagementWorkspaceProvider).asData?.value;
+    final clinicData =
+        includes(AppWorkspace.doctor) ? ref.watch(dashboardProvider).asData?.value : null;
+    final pharmacyData = includes(AppWorkspace.pharmacist)
+        ? ref.watch(pharmacistWorkspaceProvider).asData?.value
+        : null;
+    final pSettings = ref.watch(pharmacistSettingsProvider);
+    final timeData = includes(AppWorkspace.timeManagement)
+        ? ref.watch(timeManagementWorkspaceProvider).asData?.value
+        : null;
     final briefAlarm = ref.watch(dailyBriefReminderProvider);
 
-    final urgentDocs = enabled.contains(AppWorkspace.documents)
+    final urgentDocs = includes(AppWorkspace.documents)
         ? wathaiqiDocs
             .where((d) =>
                 d.statusWithThreshold(wathaiqiSettings.urgentThresholdDays) !=
@@ -107,23 +131,41 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
             .toList()
         : const <WathaiqiDocument>[];
 
-    final pendingTasks = enabled.contains(AppWorkspace.timeManagement)
+    final pendingTasks = includes(AppWorkspace.timeManagement)
         ? (timeData?.tasks ?? const <TimeTaskItem>[])
             .where((t) => !t.isDone)
             .toList()
         : const <TimeTaskItem>[];
 
-    final clinicEndingTreatments = enabled.contains(AppWorkspace.doctor) &&
+    final clinicEndingTreatments = includes(AppWorkspace.doctor) &&
             clinicData != null
         ? [...clinicData.expiredTreatments, ...clinicData.endingSoonTreatments]
         : const <Treatment>[];
 
-    final pharmacyUrgentDrugs = enabled.contains(AppWorkspace.pharmacist) &&
+    final pharmacyUrgentDrugs = includes(AppWorkspace.pharmacist) &&
             pharmacyData != null
         ? pharmacyData.drugs
-            .where((d) => d.isExpired || d.isExpiringSoon || d.isLowStock)
+            .where(
+              (d) =>
+                  d.isExpired ||
+                  (d.daysRemaining >= 0 &&
+                      d.daysRemaining <= pSettings.expiryAlertDays) ||
+                  d.isLowStock,
+            )
             .toList()
         : const <PharmacyDrugItem>[];
+
+    final urgentRepDrops = includes(AppWorkspace.pharmacist) &&
+            pharmacyData != null
+        ? pharmacyData.repDrops
+            .where(
+              (r) =>
+                  r.isExpired ||
+                  r.isExpiringSoon(pSettings.expiryAlertDays) ||
+                  r.remainingBalance > 0,
+            )
+            .toList()
+        : const <RepStockDrop>[];
 
     final docsPayload = urgentDocs
         .take(10)
@@ -151,22 +193,29 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
             })
         .toList();
 
-    final pharmacyPayload = pharmacyUrgentDrugs
-        .take(10)
-        .map((d) => {
-              'name': d.tradeName,
-              'stock': d.stockCount,
-              'daysToExpiry': d.daysRemaining,
-            })
-        .toList();
+    final pharmacyPayload = [
+      ...pharmacyUrgentDrugs.take(6).map((d) => {
+            'name': d.tradeName,
+            'stock': d.stockCount,
+            'daysToExpiry': d.daysRemaining,
+          }),
+      ...urgentRepDrops.take(4).map((r) => {
+            'name': '${r.pharmacyName} - ${r.drugName}',
+            'stock': r.remainingQty,
+            'remainingBalance': r.remainingBalance,
+          }),
+    ];
 
     final totalUrgentCount = urgentDocs.length +
         pendingTasks.length +
         clinicEndingTreatments.length +
-        pharmacyUrgentDrugs.length;
+        pharmacyUrgentDrugs.length +
+        urgentRepDrops.length;
 
     final firstName =
         (user?.fullName ?? 'بك').trim().split(RegExp(r'\s+')).first;
+
+    final maxPerCard = activeScope != null ? 8 : 3;
 
     return DraggableScrollableSheet(
       expand: false,
@@ -193,12 +242,12 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.12),
+                        color: accentColor.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(
-                        Icons.today_rounded,
-                        color: AppColors.primary,
+                      child: Icon(
+                        scopedDescriptor?.icon ?? Icons.today_rounded,
+                        color: accentColor,
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -207,16 +256,20 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'ملخص يومك الذكي، $firstName',
+                            scopedDescriptor != null
+                                ? 'ملخص اليوم — ${scopedDescriptor.title}'
+                                : 'ملخص يومك الذكي، $firstName',
                             style: const TextStyle(
-                              fontSize: 16.5,
+                              fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
                             totalUrgentCount == 0
-                                ? 'كل مساحاتك هادئة ومنظمة اليوم ✓'
+                                ? (scopedDescriptor != null
+                                    ? 'كل بنود ${scopedDescriptor.shortTitle} هادئة ومنظمة اليوم ✓'
+                                    : 'كل مساحاتك هادئة ومنظمة اليوم ✓')
                                 : 'لديك $totalUrgentCount بند يتطلب انتباهك اليوم',
                             style: const TextStyle(
                               fontSize: 12,
@@ -226,6 +279,19 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
                         ],
                       ),
                     ),
+                    if (widget.scopeWorkspace != null && enabled.length > 1)
+                      ChoiceChip(
+                        label: Text(
+                          _onlyScopedWorkspace ? 'كل المساحات' : 'هذا القسم',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        selected: !_onlyScopedWorkspace,
+                        onSelected: (_) => setState(() {
+                          _onlyScopedWorkspace = !_onlyScopedWorkspace;
+                          _aiBrief = null;
+                          _aiError = null;
+                        }),
+                      ),
                     IconButton(
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close),
@@ -253,7 +319,7 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
                               pharmacyAlerts: pharmacyPayload,
                             ),
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.primary,
+                      backgroundColor: accentColor,
                       padding: const EdgeInsets.symmetric(vertical: 13),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -271,9 +337,11 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
                         : const Icon(Icons.auto_awesome_rounded, size: 19),
                     label: Text(
                       _aiBusy
-                          ? 'جارٍ ترتيب أولويات يومك بالذكاء الاصطناعي...'
+                          ? 'جارٍ ترتيب الأولويات بالذكاء الاصطناعي...'
                           : _aiBrief == null
-                              ? 'رتّب أولويات يومي بالذكاء الاصطناعي (AI)'
+                              ? (scopedDescriptor != null
+                                  ? 'رتّب أولويات ${scopedDescriptor.shortTitle} بالذكاء الاصطناعي (AI)'
+                                  : 'رتّب أولويات يومي بالذكاء الاصطناعي (AI)')
                               : 'تحديث خطة اليوم (AI)',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
@@ -411,8 +479,8 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
                     ),
                   ),
 
-                // Unified Workspace Overview Cards (only enabled workspaces)
-                if (enabled.contains(AppWorkspace.documents))
+                // Scoped or Unified Workspace Overview Cards
+                if (includes(AppWorkspace.documents))
                   _BriefWorkspaceCard(
                     title: 'وثائقي والالتزامات',
                     icon: Icons.folder_special_outlined,
@@ -421,14 +489,14 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
                         ? 'كل الوثائق سارية'
                         : '${urgentDocs.length} عاجل / منتهي',
                     items: urgentDocs
-                        .take(3)
+                        .take(maxPerCard)
                         .map((d) => '${d.title} (${d.daysRemainingArabicLabel})')
                         .toList(),
                     emptyText: 'لا توجد التزامات عاجلة اليوم.',
                     onOpen: () => _jumpToWorkspace(AppWorkspace.documents),
                   ),
 
-                if (enabled.contains(AppWorkspace.doctor))
+                if (includes(AppWorkspace.doctor))
                   _BriefWorkspaceCard(
                     title: 'الدكتور والعيادة',
                     icon: Icons.medical_services_outlined,
@@ -437,7 +505,7 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
                         ? '${clinicData?.activeTreatmentsCount ?? 0} علاج نشط'
                         : '${clinicEndingTreatments.length} علاج للمتابعة',
                     items: clinicEndingTreatments
-                        .take(3)
+                        .take(maxPerCard)
                         .map(
                           (t) =>
                               '${t.name} (${t.remainingDays <= 0 ? 'منتهي' : 'متبقي ${t.remainingDays}ي'})',
@@ -447,30 +515,39 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
                     onOpen: () => _jumpToWorkspace(AppWorkspace.doctor),
                   ),
 
-                if (enabled.contains(AppWorkspace.pharmacist))
+                if (includes(AppWorkspace.pharmacist))
                   _BriefWorkspaceCard(
-                    title: 'مساحة الصيدلي',
+                    title: 'الصيدلي ومندوب التوزيع',
                     icon: Icons.local_pharmacy_outlined,
-                    accentColor: const Color(0xFF7C3AED),
-                    badge: pharmacyUrgentDrugs.isEmpty
-                        ? 'المخزون مستقر'
-                        : '${pharmacyUrgentDrugs.length} تنبيه دوائي',
-                    items: pharmacyUrgentDrugs
-                        .take(3)
-                        .map((d) {
-                          final reason = d.isExpired
-                              ? 'منتهي الصلاحية'
-                              : d.isExpiringSoon
-                                  ? 'ينتهي خلال ${d.daysRemaining}ي'
-                                  : 'مخزون منخفض (${d.stockCount})';
-                          return '${d.tradeName} — $reason';
-                        })
-                        .toList(),
-                    emptyText: 'المخزون وتواريخ الصلاحية بحالة ممتازة.',
+                    accentColor: const Color(0xFF0D9488),
+                    badge: (pharmacyUrgentDrugs.isEmpty && urgentRepDrops.isEmpty)
+                        ? 'المخزون والتوزيع مستقر'
+                        : '${pharmacyUrgentDrugs.length + urgentRepDrops.length} تنبيه دوائي / توزيع',
+                    items: [
+                      ...pharmacyUrgentDrugs.take(activeScope != null ? 5 : 2).map((d) {
+                        final reason = d.isExpired
+                            ? 'منتهي الصلاحية'
+                            : (d.daysRemaining >= 0 &&
+                                    d.daysRemaining <= pSettings.expiryAlertDays)
+                                ? 'ينتهي خلال ${d.daysRemaining}ي'
+                                : 'مخزون منخفض (${d.stockCount})';
+                        return '${d.tradeName} — $reason';
+                      }),
+                      ...urgentRepDrops.take(activeScope != null ? 5 : 2).map((r) {
+                        final cur = pSettings.currencySymbol;
+                        final detail = r.remainingBalance > 0
+                            ? 'متبقي تحصيل ${r.remainingBalance.toStringAsFixed(0)} $cur'
+                            : (r.isExpired
+                                ? 'منتهي بالصيدلية'
+                                : 'قرب الانتهاء (${r.daysToExpiry ?? 0}ي)');
+                        return '${r.pharmacyName}: ${r.drugName} — $detail';
+                      }),
+                    ],
+                    emptyText: 'المخزون وتواريخ الصلاحية وحسابات التوزيع بحالة ممتازة.',
                     onOpen: () => _jumpToWorkspace(AppWorkspace.pharmacist),
                   ),
 
-                if (enabled.contains(AppWorkspace.timeManagement))
+                if (includes(AppWorkspace.timeManagement))
                   _BriefWorkspaceCard(
                     title: 'إدارة الوقت والتركيز',
                     icon: Icons.timer_outlined,
@@ -478,7 +555,7 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
                     badge:
                         '${pendingTasks.length} مهمة · ${timeData?.completedSessions ?? 0} جلسة',
                     items: pendingTasks
-                        .take(3)
+                        .take(maxPerCard)
                         .map((t) => '${t.title} (${t.scheduledTime})')
                         .toList(),
                     emptyText: 'أتممت مهامك اليومية! أضف هدفاً جديداً.',

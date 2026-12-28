@@ -25,12 +25,17 @@ class AppDatabase {
       onCreate: _createDB,
       onConfigure: _onConfigure,
       onUpgrade: _onUpgrade,
+      onOpen: _onOpen,
     );
   }
 
   Future<void> _onConfigure(Database db) async {
     // Enable Foreign Keys for ON DELETE CASCADE to work
     await db.execute('PRAGMA foreign_keys = ON');
+  }
+
+  Future<void> _onOpen(Database db) async {
+    await _createWorkspaceTables(db);
   }
 
   Future<void> _createDB(Database db, int version) async {
@@ -209,6 +214,8 @@ class AppDatabase {
       )
     ''');
 
+    await _createRepDropsTable(db);
+
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_pharmacy_drugs_user_exp ON ${DatabaseConstants.tablePharmacyDrugs}(${DatabaseConstants.colUserId}, ${DatabaseConstants.colExpiryDate})',
     );
@@ -220,6 +227,33 @@ class AppDatabase {
     );
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_time_focus_user_date ON ${DatabaseConstants.tableTimeFocusStats}(${DatabaseConstants.colUserId}, ${DatabaseConstants.colStatsDate})',
+    );
+  }
+
+  Future<void> _createRepDropsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseConstants.tablePharmacyRepDrops} (
+        ${DatabaseConstants.colId} TEXT PRIMARY KEY,
+        ${DatabaseConstants.colUserId} TEXT NOT NULL,
+        ${DatabaseConstants.colPharmacyName} TEXT NOT NULL,
+        ${DatabaseConstants.colPharmacyPhone} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colDrugName} TEXT NOT NULL,
+        ${DatabaseConstants.colBatchNumber} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colExpiryDate} TEXT,
+        ${DatabaseConstants.colDeliveredQty} INTEGER NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colBonusQty} INTEGER NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colSoldQty} INTEGER NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colReturnedQty} INTEGER NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colUnitPrice} REAL NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colPaidAmount} REAL NOT NULL DEFAULT 0,
+        ${DatabaseConstants.colNotes} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colDroppedAt} TEXT NOT NULL,
+        ${DatabaseConstants.colUpdatedAt} TEXT NOT NULL,
+        FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_pharmacy_rep_drops_user_date ON ${DatabaseConstants.tablePharmacyRepDrops}(${DatabaseConstants.colUserId}, ${DatabaseConstants.colDroppedAt})',
     );
   }
 
@@ -240,6 +274,12 @@ class AppDatabase {
         DatabaseConstants.colAttachmentPath,
         'TEXT',
       );
+    }
+    if (oldVersion < 6) {
+      await _createRepDropsTable(db);
+    }
+    if (oldVersion < 7) {
+      await _createWorkspaceTables(db);
     }
   }
 

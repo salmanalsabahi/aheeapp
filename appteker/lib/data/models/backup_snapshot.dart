@@ -40,6 +40,7 @@ class BackupSnapshot {
       'wathaiqiDocuments',
       'pharmacyDrugs',
       'pharmacyDispenses',
+      'pharmacyRepDrops',
       'timeTasks',
       'timeFocusStats',
     ]) {

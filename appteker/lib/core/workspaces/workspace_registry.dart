@@ -72,9 +72,9 @@ class WorkspaceRegistry {
     ),
     WorkspaceDescriptor(
       workspace: AppWorkspace.pharmacist,
-      title: 'الصيدلي',
+      title: 'الصيدلي ومندوب التوزيع',
       shortTitle: 'الصيدلي',
-      subtitle: 'المخزون الدوائي، تواريخ الصلاحية، وصرف الجرعات',
+      subtitle: 'المخزون، الصرف، وجرد مندوب التوزيع للصيدليات',
       icon: Icons.medication_rounded,
       accentColor: Color(0xFF0D9488),
     ),

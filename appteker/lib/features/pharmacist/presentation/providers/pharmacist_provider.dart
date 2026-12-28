@@ -13,10 +13,12 @@ final pharmacistRepositoryProvider = Provider<PharmacistRepository>((ref) {
 class PharmacistWorkspaceData {
   final List<PharmacyDrugItem> drugs;
   final List<DispenseRecord> dispenses;
+  final List<RepStockDrop> repDrops;
 
   const PharmacistWorkspaceData({
     this.drugs = const [],
     this.dispenses = const [],
+    this.repDrops = const [],
   });
 }
 
@@ -45,8 +47,13 @@ class PharmacistWorkspaceNotifier
     final repo = ref.read(pharmacistRepositoryProvider);
     final drugs = await repo.getDrugs(userId);
     final dispenses = await repo.getDispenses(userId);
+    final repDrops = await repo.getRepDrops(userId);
     drugs.sort((a, b) => a.daysRemaining.compareTo(b.daysRemaining));
-    return PharmacistWorkspaceData(drugs: drugs, dispenses: dispenses);
+    return PharmacistWorkspaceData(
+      drugs: drugs,
+      dispenses: dispenses,
+      repDrops: repDrops,
+    );
   }
 
   Future<void> _reload(String userId) async {
@@ -96,6 +103,44 @@ class PharmacistWorkspaceNotifier
     await ref
         .read(pharmacistRepositoryProvider)
         .deleteDispense(userId, recordId);
+    await _reload(userId);
+  }
+
+  Future<void> recordRepDrop(
+    RepStockDrop drop, {
+    bool deductFromWarehouse = false,
+  }) async {
+    final userId = ref.read(authProvider).asData?.value?.id;
+    if (userId == null) return;
+    await ref.read(pharmacistRepositoryProvider).recordRepDrop(
+          userId,
+          drop,
+          deductFromWarehouse: deductFromWarehouse,
+        );
+    await _reload(userId);
+  }
+
+  Future<void> upsertRepDrop(RepStockDrop drop) async {
+    final userId = ref.read(authProvider).asData?.value?.id;
+    if (userId == null) return;
+    await ref.read(pharmacistRepositoryProvider).upsertRepDrop(userId, drop);
+    await _reload(userId);
+  }
+
+  Future<void> adjustRepSold(RepStockDrop drop, int delta) async {
+    final maxSold = (drop.totalDeliveredWithBonus - drop.returnedQty)
+        .clamp(0, 999999);
+    final nextSold = (drop.soldQty + delta).clamp(0, maxSold);
+    if (nextSold == drop.soldQty) return;
+    await upsertRepDrop(
+      drop.copyWith(soldQty: nextSold, updatedAt: DateTime.now()),
+    );
+  }
+
+  Future<void> deleteRepDrop(String dropId) async {
+    final userId = ref.read(authProvider).asData?.value?.id;
+    if (userId == null) return;
+    await ref.read(pharmacistRepositoryProvider).deleteRepDrop(userId, dropId);
     await _reload(userId);
   }
 }

@@ -193,9 +193,92 @@ class PharmacistRepository {
     );
   }
 
+  Future<List<RepStockDrop>> getRepDrops(String userId) async {
+    final db = await _appDatabase.database;
+    final rows = await db.query(
+      DatabaseConstants.tablePharmacyRepDrops,
+      where: '${DatabaseConstants.colUserId} = ?',
+      whereArgs: [userId],
+      orderBy: '${DatabaseConstants.colDroppedAt} DESC, ${DatabaseConstants.colUpdatedAt} DESC',
+    );
+    return rows.map(_mapToRepDrop).toList();
+  }
+
+  Future<void> upsertRepDrop(String userId, RepStockDrop drop) async {
+    final db = await _appDatabase.database;
+    await db.insert(
+      DatabaseConstants.tablePharmacyRepDrops,
+      _repDropToMap(userId, drop),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> recordRepDrop(
+    String userId,
+    RepStockDrop drop, {
+    bool deductFromWarehouse = false,
+  }) async {
+    final db = await _appDatabase.database;
+    await db.transaction((txn) async {
+      await txn.insert(
+        DatabaseConstants.tablePharmacyRepDrops,
+        _repDropToMap(userId, drop),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+
+      if (deductFromWarehouse && drop.totalDeliveredWithBonus > 0) {
+        int remainingToDeduct = drop.totalDeliveredWithBonus;
+        final matching = await txn.query(
+          DatabaseConstants.tablePharmacyDrugs,
+          columns: [DatabaseConstants.colId, DatabaseConstants.colStockCount],
+          where:
+              '${DatabaseConstants.colUserId} = ? AND ${DatabaseConstants.colTradeName} = ? AND ${DatabaseConstants.colStockCount} > 0',
+          whereArgs: [userId, drop.drugName],
+          orderBy: '${DatabaseConstants.colExpiryDate} ASC',
+        );
+        final nowIso = DateTime.now().toIso8601String();
+        for (final row in matching) {
+          if (remainingToDeduct <= 0) break;
+          final targetId = row[DatabaseConstants.colId] as String;
+          final currentStock =
+              (row[DatabaseConstants.colStockCount] as num?)?.toInt() ?? 0;
+          final deductNow =
+              currentStock >= remainingToDeduct ? remainingToDeduct : currentStock;
+          if (deductNow > 0) {
+            await txn.rawUpdate(
+              '''
+              UPDATE ${DatabaseConstants.tablePharmacyDrugs}
+              SET ${DatabaseConstants.colStockCount} = MAX(0, ${DatabaseConstants.colStockCount} - ?),
+                  ${DatabaseConstants.colUpdatedAt} = ?
+              WHERE ${DatabaseConstants.colId} = ? AND ${DatabaseConstants.colUserId} = ?
+              ''',
+              [deductNow, nowIso, targetId, userId],
+            );
+            remainingToDeduct -= deductNow;
+          }
+        }
+      }
+    });
+  }
+
+  Future<void> deleteRepDrop(String userId, String dropId) async {
+    final db = await _appDatabase.database;
+    await db.delete(
+      DatabaseConstants.tablePharmacyRepDrops,
+      where:
+          '${DatabaseConstants.colId} = ? AND ${DatabaseConstants.colUserId} = ?',
+      whereArgs: [dropId, userId],
+    );
+  }
+
   Future<void> deleteAllForUser(String userId) async {
     final db = await _appDatabase.database;
     await db.transaction((txn) async {
+      await txn.delete(
+        DatabaseConstants.tablePharmacyRepDrops,
+        where: '${DatabaseConstants.colUserId} = ?',
+        whereArgs: [userId],
+      );
       await txn.delete(
         DatabaseConstants.tablePharmacyDispenses,
         where: '${DatabaseConstants.colUserId} = ?',
@@ -276,6 +359,53 @@ class PharmacistRepository {
       dispensedAt: DateTime.tryParse(
               row[DatabaseConstants.colDispensedAt] as String? ?? '') ??
           DateTime.now(),
+    );
+  }
+
+  Map<String, dynamic> _repDropToMap(String userId, RepStockDrop drop) {
+    return {
+      DatabaseConstants.colId: drop.id,
+      DatabaseConstants.colUserId: userId,
+      DatabaseConstants.colPharmacyName: drop.pharmacyName,
+      DatabaseConstants.colPharmacyPhone: drop.pharmacyPhone,
+      DatabaseConstants.colDrugName: drop.drugName,
+      DatabaseConstants.colBatchNumber: drop.batchNumber,
+      DatabaseConstants.colExpiryDate: drop.expiryDate?.toIso8601String(),
+      DatabaseConstants.colDeliveredQty: drop.deliveredQty,
+      DatabaseConstants.colBonusQty: drop.bonusQty,
+      DatabaseConstants.colSoldQty: drop.soldQty,
+      DatabaseConstants.colReturnedQty: drop.returnedQty,
+      DatabaseConstants.colUnitPrice: drop.unitPrice,
+      DatabaseConstants.colPaidAmount: drop.paidAmount,
+      DatabaseConstants.colNotes: drop.notes,
+      DatabaseConstants.colDroppedAt: drop.droppedAt.toIso8601String(),
+      DatabaseConstants.colUpdatedAt: drop.updatedAt.toIso8601String(),
+    };
+  }
+
+  RepStockDrop _mapToRepDrop(Map<String, dynamic> row) {
+    final now = DateTime.now();
+    return RepStockDrop(
+      id: row[DatabaseConstants.colId] as String,
+      pharmacyName: row[DatabaseConstants.colPharmacyName] as String? ?? '',
+      pharmacyPhone: row[DatabaseConstants.colPharmacyPhone] as String? ?? '',
+      drugName: row[DatabaseConstants.colDrugName] as String? ?? '',
+      batchNumber: row[DatabaseConstants.colBatchNumber] as String? ?? '',
+      expiryDate:
+          DateTime.tryParse(row[DatabaseConstants.colExpiryDate] as String? ?? ''),
+      deliveredQty: (row[DatabaseConstants.colDeliveredQty] as num?)?.toInt() ?? 0,
+      bonusQty: (row[DatabaseConstants.colBonusQty] as num?)?.toInt() ?? 0,
+      soldQty: (row[DatabaseConstants.colSoldQty] as num?)?.toInt() ?? 0,
+      returnedQty: (row[DatabaseConstants.colReturnedQty] as num?)?.toInt() ?? 0,
+      unitPrice: (row[DatabaseConstants.colUnitPrice] as num?)?.toDouble() ?? 0,
+      paidAmount: (row[DatabaseConstants.colPaidAmount] as num?)?.toDouble() ?? 0,
+      notes: row[DatabaseConstants.colNotes] as String? ?? '',
+      droppedAt:
+          DateTime.tryParse(row[DatabaseConstants.colDroppedAt] as String? ?? '') ??
+              now,
+      updatedAt:
+          DateTime.tryParse(row[DatabaseConstants.colUpdatedAt] as String? ?? '') ??
+              now,
     );
   }
 }

@@ -115,6 +115,9 @@ class BackupService {
       final pharmacyDispenses = _pharmacistRepository != null
           ? await _pharmacistRepository.getDispenses(userId)
           : const <DispenseRecord>[];
+      final pharmacyRepDrops = _pharmacistRepository != null
+          ? await _pharmacistRepository.getRepDrops(userId)
+          : const <RepStockDrop>[];
       final timeTasks = _timeManagementRepository != null
           ? await _timeManagementRepository.getTasks(userId)
           : const <TimeTaskItem>[];
@@ -125,6 +128,7 @@ class BackupService {
       if (wathaiqiDocs.isNotEmpty ||
           pharmacyDrugs.isNotEmpty ||
           pharmacyDispenses.isNotEmpty ||
+          pharmacyRepDrops.isNotEmpty ||
           timeTasks.isNotEmpty ||
           timeFocusStats.isNotEmpty) {
         workspaceData = {
@@ -132,6 +136,8 @@ class BackupService {
           'pharmacyDrugs': pharmacyDrugs.map((d) => d.toJson()).toList(),
           'pharmacyDispenses':
               pharmacyDispenses.map((d) => d.toJson()).toList(),
+          'pharmacyRepDrops':
+              pharmacyRepDrops.map((d) => d.toJson()).toList(),
           'timeTasks': timeTasks.map((t) => t.toJson()).toList(),
           'timeFocusStats': timeFocusStats
               .map((s) => {
@@ -244,6 +250,19 @@ class BackupService {
           );
           if (record.id.isNotEmpty) {
             await _pharmacistRepository.upsertDispense(userId, record);
+            workspaceImported++;
+          }
+        }
+      }
+
+      final rawRepDrops = workspaceData['pharmacyRepDrops'];
+      if (_pharmacistRepository != null && rawRepDrops is List) {
+        for (final raw in rawRepDrops.whereType<Map>()) {
+          final drop = RepStockDrop.fromJson(
+            Map<String, dynamic>.from(raw),
+          );
+          if (drop.id.isNotEmpty) {
+            await _pharmacistRepository.upsertRepDrop(userId, drop);
             workspaceImported++;
           }
         }

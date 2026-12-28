@@ -17,6 +17,7 @@ import 'package:aheeapp/core/workspaces/workspace_manager_sheet.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/alarm_sound_test_tile.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/app_lock_settings_section.dart';
+import 'package:aheeapp/features/settings/presentation/widgets/backup_settings_section.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/battery_optimization_tile.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/notification_sound_picker_sheet.dart';
 import 'package:aheeapp/features/settings/presentation/widgets/settings_section_title.dart';
@@ -351,8 +352,14 @@ class WathaiqiSettingsScreen extends ConsumerWidget {
           const Divider(),
           const SizedBox(height: AppSpacing.s16),
 
-          // Local Backup & Sample Data
-          SettingsSectionTitle('النسخ الاحتياطي والبيانات ($docsCount وثيقة)'),
+          const BackupSettingsSection(accentColor: wathaiqiPrimaryColor),
+
+          const SizedBox(height: AppSpacing.s24),
+          const Divider(),
+          const SizedBox(height: AppSpacing.s16),
+
+          // Wathaiqi-only Export & Sample Data
+          SettingsSectionTitle('تصدير وثائقي الخاص ($docsCount وثيقة)'),
           const SizedBox(height: AppSpacing.s8),
           ListTile(
             leading: const Icon(Icons.event_available_outlined,

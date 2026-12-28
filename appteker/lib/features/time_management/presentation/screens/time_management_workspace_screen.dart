@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/widgets/exit_confirmation_dialog.dart';
+import 'package:aheeapp/features/settings/presentation/widgets/backup_settings_section.dart';
 import 'package:aheeapp/features/time_management/domain/entities/time_management_models.dart';
 import 'package:aheeapp/features/time_management/presentation/providers/time_management_provider.dart';
 
@@ -129,14 +130,58 @@ class _TimeManagementWorkspaceScreenState
     int duration = 25;
     TaskPriority priority = TaskPriority.medium;
     String category = 'عمل';
+    String? titleError;
+    String? saveError;
+    bool saving = false;
 
-    final confirmed = await showDialog<bool>(
+    final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             final timeStr =
                 '${pickedTime.hour.toString().padLeft(2, '0')}:${pickedTime.minute.toString().padLeft(2, '0')}';
+
+            Future<void> submit() async {
+              if (saving) return;
+              final cleanTitle = titleCtrl.text.trim();
+              if (cleanTitle.isEmpty) {
+                setDialogState(() {
+                  titleError = 'الرجاء كتابة عنوان المهمة أولاً';
+                });
+                return;
+              }
+              setDialogState(() {
+                saving = true;
+                titleError = null;
+                saveError = null;
+              });
+              final newItem = TimeTaskItem(
+                id: _uuid.v4(),
+                title: cleanTitle,
+                scheduledTime: timeStr,
+                durationMinutes: duration,
+                priority: priority,
+                category: category,
+                isDone: false,
+              );
+              try {
+                await ref
+                    .read(timeManagementWorkspaceProvider.notifier)
+                    .addTask(newItem);
+                if (ctx.mounted) {
+                  Navigator.of(ctx).pop(true);
+                }
+              } catch (e) {
+                if (ctx.mounted) {
+                  setDialogState(() {
+                    saving = false;
+                    saveError = 'تعذر حفظ المهمة: $e';
+                  });
+                }
+              }
+            }
+
             return AlertDialog(
               title: const Text('إضافة مهمة لجدول اليوم'),
               content: SingleChildScrollView(
@@ -146,9 +191,18 @@ class _TimeManagementWorkspaceScreenState
                   children: [
                     TextField(
                       controller: titleCtrl,
+                      autofocus: true,
+                      textInputAction: TextInputAction.done,
+                      onChanged: (_) {
+                        if (titleError != null) {
+                          setDialogState(() => titleError = null);
+                        }
+                      },
+                      onSubmitted: (_) => submit(),
                       decoration: InputDecoration(
                         labelText: 'عنوان المهمة *',
                         hintText: 'مثال: مراجعة التقارير، مكالمة عميل...',
+                        errorText: titleError,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
                         ),
@@ -156,15 +210,17 @@ class _TimeManagementWorkspaceScreenState
                     ),
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
-                      onPressed: () async {
-                        final t = await showTimePicker(
-                          context: ctx,
-                          initialTime: pickedTime,
-                        );
-                        if (t != null) {
-                          setDialogState(() => pickedTime = t);
-                        }
-                      },
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              final t = await showTimePicker(
+                                context: ctx,
+                                initialTime: pickedTime,
+                              );
+                              if (t != null && ctx.mounted) {
+                                setDialogState(() => pickedTime = t);
+                              }
+                            },
                       icon: const Icon(Icons.schedule_outlined),
                       label: Text('وقت التنفيذ: $timeStr'),
                     ),
@@ -183,9 +239,13 @@ class _TimeManagementWorkspaceScreenState
                         DropdownMenuItem(value: 45, child: Text('45 دقيقة')),
                         DropdownMenuItem(value: 60, child: Text('60 دقيقة')),
                       ],
-                      onChanged: (v) {
-                        if (v != null) setDialogState(() => duration = v);
-                      },
+                      onChanged: saving
+                          ? null
+                          : (v) {
+                              if (v != null) {
+                                setDialogState(() => duration = v);
+                              }
+                            },
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<TaskPriority>(
@@ -202,9 +262,13 @@ class _TimeManagementWorkspaceScreenState
                                 child: Text(p.label),
                               ))
                           .toList(),
-                      onChanged: (v) {
-                        if (v != null) setDialogState(() => priority = v);
-                      },
+                      onChanged: saving
+                          ? null
+                          : (v) {
+                              if (v != null) {
+                                setDialogState(() => priority = v);
+                              }
+                            },
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
@@ -222,25 +286,47 @@ class _TimeManagementWorkspaceScreenState
                         DropdownMenuItem(
                             value: 'مراجعة', child: Text('مراجعة')),
                       ],
-                      onChanged: (v) {
-                        if (v != null) setDialogState(() => category = v);
-                      },
+                      onChanged: saving
+                          ? null
+                          : (v) {
+                              if (v != null) {
+                                setDialogState(() => category = v);
+                              }
+                            },
                     ),
+                    if (saveError != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        saveError!,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.statusExpired,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(false),
+                  onPressed:
+                      saving ? null : () => Navigator.of(ctx).pop(false),
                   child: const Text('إلغاء'),
                 ),
                 FilledButton(
-                  onPressed: () {
-                    if (titleCtrl.text.trim().isEmpty) return;
-                    Navigator.of(ctx).pop(true);
-                  },
+                  onPressed: saving ? null : submit,
                   style: FilledButton.styleFrom(backgroundColor: _timeAccent),
-                  child: const Text('حفظ المهمة'),
+                  child: saving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('حفظ المهمة'),
                 ),
               ],
             );
@@ -249,21 +335,19 @@ class _TimeManagementWorkspaceScreenState
       },
     );
 
-    if (confirmed == true && titleCtrl.text.trim().isNotEmpty) {
-      final timeStr =
-          '${pickedTime.hour.toString().padLeft(2, '0')}:${pickedTime.minute.toString().padLeft(2, '0')}';
-      final newItem = TimeTaskItem(
-        id: _uuid.v4(),
-        title: titleCtrl.text.trim(),
-        scheduledTime: timeStr,
-        durationMinutes: duration,
-        priority: priority,
-        category: category,
-        isDone: false,
-      );
-      await ref.read(timeManagementWorkspaceProvider.notifier).addTask(newItem);
-    }
     titleCtrl.dispose();
+
+    if (saved == true && mounted) {
+      if (_filter == 'done') {
+        setState(() => _filter = 'all');
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم حفظ المهمة في جدول اليوم.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   @override
@@ -297,6 +381,17 @@ class _TimeManagementWorkspaceScreenState
         appBar: AppBar(
           title: const Text('إدارة الوقت والتركيز'),
           actions: [
+            IconButton(
+              tooltip: 'النسخ الاحتياطي (Google Drive)',
+              onPressed: () => showBackupSettingsSheet(
+                context,
+                accentColor: _timeAccent,
+              ),
+              icon: const Icon(
+                Icons.cloud_upload_outlined,
+                color: _timeAccent,
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.only(left: 10),
               child: FilledButton.icon(
@@ -527,6 +622,42 @@ class _TimeManagementWorkspaceScreenState
             ),
             const SizedBox(height: 12),
 
+            if (workspaceAsync.hasError)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.statusExpired.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.statusExpired.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      color: AppColors.statusExpired,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'تعذر تحميل المهام: ${workspaceAsync.error}',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.statusExpired,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () =>
+                          ref.invalidate(timeManagementWorkspaceProvider),
+                      child: const Text('إعادة المحاولة'),
+                    ),
+                  ],
+                ),
+              ),
+
             if (filteredTasks.isEmpty)
               Container(
                 padding: const EdgeInsets.all(24),
@@ -646,6 +777,10 @@ class _TimeManagementWorkspaceScreenState
                   ),
                 );
               }),
+            const SizedBox(height: 24),
+            const Divider(),
+            const SizedBox(height: 16),
+            const BackupSettingsSection(accentColor: _timeAccent),
           ],
         ),
       ),

@@ -24,12 +24,86 @@ import 'package:aheeapp/features/wathaiqi/presentation/providers/wathaiqi_provid
 import '../providers/settings_provider.dart';
 import 'settings_section_title.dart';
 
+/// Opens the unified Google Drive & local backup controls in a modal bottom sheet.
+Future<void> showBackupSettingsSheet(
+  BuildContext context, {
+  Color accentColor = AppColors.primary,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    ),
+    builder: (ctx) => DraggableScrollableSheet(
+      initialChildSize: 0.78,
+      minChildSize: 0.5,
+      maxChildSize: 0.94,
+      expand: false,
+      builder: (_, scrollCtrl) => Column(
+        children: [
+          const SizedBox(height: 10),
+          Container(
+            width: 42,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.grey.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Row(
+              children: [
+                Icon(Icons.cloud_done_outlined, color: accentColor),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'النسخ الاحتياطي والمزامنة (Google Drive)',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'إغلاق',
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: ListView(
+              controller: scrollCtrl,
+              padding: AppSpacing.edgeInsetsAll16,
+              children: [
+                BackupSettingsSection(accentColor: accentColor),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Export / import / Google Drive / automatic snapshot controls.
 class BackupSettingsSection extends ConsumerStatefulWidget {
-  const BackupSettingsSection({super.key});
+  final Color accentColor;
+
+  const BackupSettingsSection({
+    super.key,
+    this.accentColor = AppColors.primary,
+  });
 
   @override
-  ConsumerState<BackupSettingsSection> createState() => _BackupSettingsSectionState();
+  ConsumerState<BackupSettingsSection> createState() =>
+      _BackupSettingsSectionState();
 }
 
 class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
@@ -109,6 +183,27 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
         backgroundColor: isError ? AppColors.statusExpired : null,
       ),
     );
+  }
+
+  String _formatDriveError(Object e, {required String fallback}) {
+    if (e is BackupFormatException) return e.message;
+    final raw = e.toString();
+    final lower = raw.toLowerCase();
+    if (lower.contains('apiexception: 10') ||
+        lower.contains('developer_error') ||
+        lower.contains('sign_in_failed')) {
+      return 'يلزم ربط بصمة التطبيق (SHA-1) وتفعيل Google Drive API في Google Cloud Console لهذا الإصدار.';
+    }
+    if (lower.contains('socketexception') ||
+        lower.contains('network_error') ||
+        lower.contains('failed host lookup') ||
+        lower.contains('network is unreachable')) {
+      return 'الرجاء التأكد من الاتصال بالإنترنت والمحاولة مجدداً.';
+    }
+    if (lower.contains('إلغاء') || lower.contains('cancel')) {
+      return 'تم إلغاء العملية من قبل المستخدم.';
+    }
+    return fallback;
   }
 
   void _refreshProviders() {
@@ -256,7 +351,13 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
       if (err.contains('إلغاء') || err.contains('cancel')) {
         _showMessage('تم إلغاء تسجيل الدخول.');
       } else {
-        _showMessage('الرجاء الاتصال بالنت لرفع النسخه', isError: true);
+        _showMessage(
+          _formatDriveError(
+            e,
+            fallback: 'تعذر تسجيل الدخول بحساب Google. تأكد من الاتصال بالإنترنت.',
+          ),
+          isError: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _isBusy = false);
@@ -306,7 +407,13 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
       });
       _showMessage('تم حفظ النسخة الاحتياطية على Google Drive بنجاح!');
     } catch (e) {
-      _showMessage('الرجاء الاتصال بالنت لرفع النسخه', isError: true);
+      _showMessage(
+        _formatDriveError(
+          e,
+          fallback: 'تعذر رفع النسخة إلى Google Drive. تأكد من الاتصال بالإنترنت.',
+        ),
+        isError: true,
+      );
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
@@ -328,7 +435,13 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
       _refreshProviders();
       _showMessage('تم استرجاع ${result.totalAll} سجل بنجاح من Google Drive!');
     } catch (e) {
-      _showMessage('الرجاء الاتصال بالنت لرفع النسخه', isError: true);
+      _showMessage(
+        _formatDriveError(
+          e,
+          fallback: 'تعذر استرجاع النسخة من Google Drive. تأكد من الاتصال بالإنترنت.',
+        ),
+        isError: true,
+      );
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
@@ -336,38 +449,39 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
 
   @override
   Widget build(BuildContext context) {
+    final accent = widget.accentColor;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SettingsSectionTitle('النسخ الاحتياطي السحابي (Google Drive)'),
         const SizedBox(height: AppSpacing.s12),
-        _buildGoogleDriveCard(),
+        _buildGoogleDriveCard(accent),
         const SizedBox(height: AppSpacing.s24),
         const SettingsSectionTitle('النسخ الاحتياطي المحلي'),
         const SizedBox(height: AppSpacing.s12),
         ListTile(
-          leading: const Icon(Icons.upload_file, color: AppColors.primary),
+          leading: Icon(Icons.upload_file, color: accent),
           title: const Text('تصدير البيانات ومشاركتها'),
           subtitle: const Text('إنشاء ملف نسخة احتياطية ومشاركته عبر واتساب أو البريد'),
           enabled: !_isBusy,
           onTap: _isBusy ? null : _export,
         ),
         ListTile(
-          leading: const Icon(Icons.file_download, color: AppColors.primary),
+          leading: Icon(Icons.file_download, color: accent),
           title: const Text('استيراد من ملف خارجي'),
           subtitle: const Text('استعادة البيانات من ملف (.json) محفوظ على جهازك'),
           enabled: !_isBusy,
           onTap: _isBusy ? null : _importFromFile,
         ),
         ListTile(
-          leading: const Icon(Icons.save_alt, color: AppColors.primary),
+          leading: Icon(Icons.save_alt, color: accent),
           title: const Text('حفظ نسخة تلقائية الآن'),
           subtitle: const Text('تُحفظ داخل مجلد التطبيق ويُحتفظ بآخر 5 نسخ'),
           enabled: !_isBusy,
           onTap: _isBusy ? null : _createAutoSnapshot,
         ),
         ListTile(
-          leading: const Icon(Icons.history, color: AppColors.primary),
+          leading: Icon(Icons.history, color: accent),
           title: const Text('النسخ التلقائية المحفوظة'),
           subtitle: const Text('استعراض واستعادة نسخة سابقة محفوظة داخلياً'),
           enabled: !_isBusy,
@@ -377,7 +491,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
     );
   }
 
-  Widget _buildGoogleDriveCard() {
+  Widget _buildGoogleDriveCard(Color accent) {
     if (_isCheckingDrive) {
       return const Card(
         child: Padding(
@@ -393,7 +507,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
       return Card(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: AppColors.primary.withValues(alpha: 0.2)),
+          side: BorderSide(color: accent.withValues(alpha: 0.2)),
         ),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.s16),
@@ -405,10 +519,10 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.1),
+                      color: accent.withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.cloud_upload_outlined, color: AppColors.primary, size: 28),
+                    child: Icon(Icons.cloud_upload_outlined, color: accent, size: 28),
                   ),
                   const SizedBox(width: AppSpacing.s12),
                   const Expanded(
@@ -416,12 +530,12 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'النسخ الاحتياطي التلقائي',
+                          'النسخ الاحتياطي السحابي الشامل',
                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                         ),
                         SizedBox(height: 2),
                         Text(
-                          'اربط حساب Google لحماية بياناتك من الضياع بعد الفورمات',
+                          'اربط حساب Google لحفظ الوثائق والعيادة والصيدلي والمهام تلقائياً',
                           style: TextStyle(color: Colors.grey, fontSize: 13),
                         ),
                       ],
@@ -435,7 +549,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
                 child: ElevatedButton.icon(
                   onPressed: _isBusy ? null : _signInGoogle,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
+                    backgroundColor: accent,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -462,7 +576,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
       elevation: 2,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: AppColors.primary.withValues(alpha: 0.3)),
+        side: BorderSide(color: accent.withValues(alpha: 0.3)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.s16),
@@ -472,8 +586,8 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
             Row(
               children: [
                 CircleAvatar(
-                  backgroundColor: AppColors.primary.withValues(alpha: 0.15),
-                  child: const Icon(Icons.account_circle, color: AppColors.primary),
+                  backgroundColor: accent.withValues(alpha: 0.15),
+                  child: Icon(Icons.account_circle, color: accent),
                 ),
                 const SizedBox(width: AppSpacing.s12),
                 Expanded(
@@ -522,7 +636,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
                   child: ElevatedButton.icon(
                     onPressed: _isBusy ? null : _uploadToGoogleDrive,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
+                      backgroundColor: accent,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
@@ -541,8 +655,8 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
                   child: OutlinedButton.icon(
                     onPressed: _isBusy ? null : _restoreFromGoogleDrive,
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.primary,
-                      side: const BorderSide(color: AppColors.primary),
+                      foregroundColor: accent,
+                      side: BorderSide(color: accent),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                     icon: const Icon(Icons.cloud_download),
