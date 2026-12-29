@@ -270,6 +270,7 @@ class MerchantRepository {
         DatabaseConstants.colName: item.name,
         DatabaseConstants.colCategory: item.category,
         DatabaseConstants.colUnit: item.unit,
+        DatabaseConstants.colBarcode: item.barcode,
         DatabaseConstants.colCostPrice: item.costPrice,
         DatabaseConstants.colSellPrice: item.sellPrice,
         DatabaseConstants.colWholesalePrice: item.wholesalePrice,
@@ -288,6 +289,7 @@ class MerchantRepository {
       name: row[DatabaseConstants.colName] as String? ?? '',
       category: row[DatabaseConstants.colCategory] as String? ?? 'عام',
       unit: row[DatabaseConstants.colUnit] as String? ?? 'حبة',
+      barcode: row[DatabaseConstants.colBarcode] as String? ?? '',
       costPrice: (row[DatabaseConstants.colCostPrice] as num?)?.toDouble() ?? 0,
       sellPrice: (row[DatabaseConstants.colSellPrice] as num?)?.toDouble() ?? 0,
       wholesalePrice:

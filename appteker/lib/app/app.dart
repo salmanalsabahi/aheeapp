@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/localization/app_strings.dart';
 import '../core/theme/app_theme.dart';
 import '../core/providers/theme_provider.dart';
 import '../core/providers/app_lock_state_provider.dart';
@@ -38,15 +39,13 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     final notifier = ref.read(appLockStateProvider.notifier);
 
     if (state == AppLifecycleState.resumed) {
-      // Only re-arm when the app was away longer than the grace period, so
-      // pulling down the notification shade or opening the recent-apps list
-      // does not ask for the fingerprint every time.
-      notifier.onResumed();
+      final reArmed = notifier.onResumed();
+      if (reArmed) {
+        ref.read(workspaceUnlockSessionProvider.notifier).lockAll();
+      }
       return;
     }
 
-    // Any other state means the app is no longer visible. Remember when that
-    // happened instead of locking straight away.
     notifier.onBackgrounded();
   }
 
@@ -55,6 +54,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     final themeMode = ref.watch(themeProvider);
     final isLocked = ref.watch(appLockStateProvider);
     final hasSignedInUser = ref.watch(authProvider).asData?.value != null;
+    final appLang = ref.watch(appLocaleProvider);
 
     return MaterialApp(
       navigatorKey: navigatorKey,
@@ -69,8 +69,10 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
       ],
       supportedLocales: const [
         Locale('ar'),
+        Locale('en'),
+        Locale('fr'),
       ],
-      locale: const Locale('ar'),
+      locale: appLang.locale,
       builder: (context, child) {
         if (!isLocked || !hasSignedInUser) {
           return child ?? const SizedBox.shrink();

@@ -272,6 +272,9 @@ class _WathaiqiDocumentsScreenState
     if (confirmed == true && parsed != null) {
       final hh = chosenTime.hour.toString().padLeft(2, '0');
       final mm = chosenTime.minute.toString().padLeft(2, '0');
+      final phoneTag = parsed!.sourcePhone.isNotEmpty
+          ? ' | هاتف الصيدلية/العيادة: ${parsed!.sourcePhone}'
+          : '';
       await ref.read(wathaiqiDocumentsProvider.notifier).addDocument(
             title: parsed!.title,
             category: WathaiqiCategory.health,
@@ -286,7 +289,7 @@ class _WathaiqiDocumentsScreenState
             latePenalty: 0,
             recurrence: WathaiqiRecurrence.daily,
             notes:
-                'وصفة مستوردة (${parsed!.sourceLabel}) لمدة ${parsed!.durationDays} أيام.',
+                'وصفة مستوردة (${parsed!.sourceLabel}) لمدة ${parsed!.durationDays} أيام$phoneTag.',
             checklist: [
               WathaiqiChecklistItem(
                 id: 'rx_${DateTime.now().millisecondsSinceEpoch}',
@@ -295,10 +298,35 @@ class _WathaiqiDocumentsScreenState
               ),
             ],
           );
+
+      // Schedule automatic refill / re-purchase reminder 2 days before depletion
+      final daysToRefill = (parsed!.durationDays - 2).clamp(1, 3650);
+      final refillDate = DateTime.now().add(Duration(days: daysToRefill));
+      await ref.read(wathaiqiDocumentsProvider.notifier).addDocument(
+            title: 'إعادة شراء دواء: ${parsed!.title}',
+            category: WathaiqiCategory.health,
+            holder: 'شخصي',
+            documentNumber: parsed!.barcode.isNotEmpty
+                ? parsed!.barcode
+                : parsed!.dosage,
+            issuer: parsed!.sourceLabel,
+            expiryDate: refillDate,
+            reminderTime: '10:00',
+            reminderEnabled: true,
+            reminderDays: 1,
+            estimatedCost: 0,
+            latePenalty: 0,
+            recurrence: WathaiqiRecurrence.none,
+            notes:
+                'تنبيه تلقائي قبل نفاد الدواء بـ 48 ساعة لإعادة الشراء من ${parsed!.sourceLabel}$phoneTag',
+          );
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('✓ تم إضافة «${parsed!.title}» للتنبيهات اليومية'),
+            content: Text(
+              '✓ تم تفعيل منبه الجرعات اليومي + تذكير إعادة شراء «${parsed!.title}» قبل النفاد',
+            ),
             backgroundColor: Colors.green,
           ),
         );

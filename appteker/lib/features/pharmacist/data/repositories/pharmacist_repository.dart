@@ -310,6 +310,7 @@ class PharmacistRepository {
       DatabaseConstants.colRequiresPrescription:
           item.requiresPrescription ? 1 : 0,
       DatabaseConstants.colSupplier: item.supplier,
+      DatabaseConstants.colBarcode: item.barcode,
       DatabaseConstants.colCreatedAt: createdAt,
       DatabaseConstants.colUpdatedAt: updatedAt,
     };
@@ -332,6 +333,7 @@ class PharmacistRepository {
                   0) ==
               1,
       supplier: row[DatabaseConstants.colSupplier] as String? ?? '',
+      barcode: row[DatabaseConstants.colBarcode] as String? ?? '',
     );
   }
 

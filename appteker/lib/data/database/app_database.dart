@@ -167,6 +167,7 @@ class AppDatabase {
         ${DatabaseConstants.colExpiryDate} TEXT NOT NULL,
         ${DatabaseConstants.colRequiresPrescription} INTEGER NOT NULL DEFAULT 0,
         ${DatabaseConstants.colSupplier} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colBarcode} TEXT NOT NULL DEFAULT '',
         ${DatabaseConstants.colCreatedAt} TEXT NOT NULL,
         ${DatabaseConstants.colUpdatedAt} TEXT NOT NULL,
         FOREIGN KEY (${DatabaseConstants.colUserId}) REFERENCES ${DatabaseConstants.tableUsers} (${DatabaseConstants.colId}) ON DELETE CASCADE
@@ -245,6 +246,7 @@ class AppDatabase {
         ${DatabaseConstants.colStockQty} INTEGER NOT NULL DEFAULT 0,
         ${DatabaseConstants.colMinStockAlert} INTEGER NOT NULL DEFAULT 5,
         ${DatabaseConstants.colSupplierName} TEXT NOT NULL DEFAULT '',
+        ${DatabaseConstants.colBarcode} TEXT NOT NULL DEFAULT '',
         ${DatabaseConstants.colNotes} TEXT NOT NULL DEFAULT '',
         ${DatabaseConstants.colCreatedAt} TEXT NOT NULL,
         ${DatabaseConstants.colUpdatedAt} TEXT NOT NULL,
@@ -369,6 +371,20 @@ class AppDatabase {
     }
     if (oldVersion < 8) {
       await _createMerchantTables(db);
+    }
+    if (oldVersion < 9) {
+      await _ensureColumnExists(
+        db,
+        DatabaseConstants.tableMerchantProducts,
+        DatabaseConstants.colBarcode,
+        "TEXT NOT NULL DEFAULT ''",
+      );
+      await _ensureColumnExists(
+        db,
+        DatabaseConstants.tablePharmacyDrugs,
+        DatabaseConstants.colBarcode,
+        "TEXT NOT NULL DEFAULT ''",
+      );
     }
   }
 

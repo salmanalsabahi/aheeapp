@@ -10,6 +10,8 @@ import 'package:aheeapp/features/settings/presentation/providers/settings_provid
 class MerchantSettings {
   final String storeName;
   final String contactPhone;
+  final String storeLogoBase64;
+  final String storeStampBase64;
   final String currency;
   final int defaultMinStockAlert;
   final int debtReminderDays;
@@ -19,6 +21,8 @@ class MerchantSettings {
   const MerchantSettings({
     this.storeName = 'متجر مُنظّم التجاري',
     this.contactPhone = '',
+    this.storeLogoBase64 = '',
+    this.storeStampBase64 = '',
     this.currency = 'YER',
     this.defaultMinStockAlert = 5,
     this.debtReminderDays = 3,
@@ -36,6 +40,8 @@ class MerchantSettings {
   MerchantSettings copyWith({
     String? storeName,
     String? contactPhone,
+    String? storeLogoBase64,
+    String? storeStampBase64,
     String? currency,
     int? defaultMinStockAlert,
     int? debtReminderDays,
@@ -45,6 +51,8 @@ class MerchantSettings {
     return MerchantSettings(
       storeName: storeName ?? this.storeName,
       contactPhone: contactPhone ?? this.contactPhone,
+      storeLogoBase64: storeLogoBase64 ?? this.storeLogoBase64,
+      storeStampBase64: storeStampBase64 ?? this.storeStampBase64,
       currency: currency ?? this.currency,
       defaultMinStockAlert: defaultMinStockAlert ?? this.defaultMinStockAlert,
       debtReminderDays: debtReminderDays ?? this.debtReminderDays,
@@ -56,6 +64,8 @@ class MerchantSettings {
   Map<String, dynamic> toJson() => {
         'storeName': storeName,
         'contactPhone': contactPhone,
+        'storeLogoBase64': storeLogoBase64,
+        'storeStampBase64': storeStampBase64,
         'currency': currency,
         'defaultMinStockAlert': defaultMinStockAlert,
         'debtReminderDays': debtReminderDays,
@@ -69,6 +79,8 @@ class MerchantSettings {
           ? (json['storeName'] as String).trim()
           : 'متجر مُنظّم التجاري',
       contactPhone: json['contactPhone'] as String? ?? '',
+      storeLogoBase64: json['storeLogoBase64'] as String? ?? '',
+      storeStampBase64: json['storeStampBase64'] as String? ?? '',
       currency: json['currency'] as String? ?? 'YER',
       defaultMinStockAlert:
           (json['defaultMinStockAlert'] as num?)?.toInt() ?? 5,
@@ -121,10 +133,17 @@ class MerchantSettingsNotifier extends Notifier<MerchantSettings> {
     await prefs.setString(_prefsKey(user.id), jsonEncode(next.toJson()));
   }
 
-  Future<void> setStoreInfo({String? storeName, String? contactPhone}) =>
+  Future<void> setStoreInfo({
+    String? storeName,
+    String? contactPhone,
+    String? storeLogoBase64,
+    String? storeStampBase64,
+  }) =>
       _save(state.copyWith(
         storeName: storeName?.trim(),
         contactPhone: contactPhone?.trim(),
+        storeLogoBase64: storeLogoBase64,
+        storeStampBase64: storeStampBase64,
       ));
 
   Future<void> setCurrency(String currency) =>

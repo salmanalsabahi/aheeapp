@@ -1,17 +1,28 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:aheeapp/core/constants/notification_sounds.dart';
+import 'package:aheeapp/core/localization/app_strings.dart';
+import 'package:aheeapp/core/providers/service_providers.dart';
+import 'package:aheeapp/core/providers/team_sync_provider.dart';
 import 'package:aheeapp/core/providers/theme_provider.dart';
+import 'package:aheeapp/core/services/ai_assistant_service.dart';
+import 'package:aheeapp/core/services/currency_converter.dart';
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
 import 'package:aheeapp/core/widgets/about_developer_dialog.dart';
 import 'package:aheeapp/core/widgets/app_user_guide_screen.dart';
+import 'package:aheeapp/core/widgets/brand_logo_picker.dart';
 import 'package:aheeapp/core/widgets/exit_confirmation_dialog.dart';
+import 'package:aheeapp/core/widgets/home_widget_preview_sheet.dart';
+import 'package:aheeapp/core/widgets/inventory_forecast_sheet.dart';
+import 'package:aheeapp/core/widgets/supplier_invoice_scanner_sheet.dart';
 import 'package:aheeapp/core/workspaces/workspace_manager_sheet.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
+import 'package:aheeapp/features/merchant/data/merchant_pdf_exporter.dart';
 import 'package:aheeapp/features/merchant/domain/entities/merchant_models.dart';
 import 'package:aheeapp/features/merchant/presentation/providers/merchant_provider.dart';
 import 'package:aheeapp/features/merchant/presentation/providers/merchant_settings_provider.dart';
@@ -32,21 +43,14 @@ class MerchantWorkspaceScreen extends ConsumerStatefulWidget {
 }
 
 class _MerchantWorkspaceScreenState
-    extends ConsumerState<MerchantWorkspaceScreen>
-    with SingleTickerProviderStateMixin {
+    extends ConsumerState<MerchantWorkspaceScreen> {
   static const _uuid = Uuid();
-  late final TabController _tabCtrl = TabController(length: 4, vsync: this);
+  int _selectedTabIndex = 0;
 
   String _invoiceFilter = 'all'; // all | sale | purchase | credit
   String _stockQuery = '';
   String _stockFilter = 'all'; // all | low | out
   String _debtFilter = 'all'; // all | customer | supplier | due
-
-  @override
-  void dispose() {
-    _tabCtrl.dispose();
-    super.dispose();
-  }
 
   String _fmtMoney(double value, String symbol) {
     final clean = value == value.roundToDouble()
@@ -58,14 +62,61 @@ class _MerchantWorkspaceScreenState
   String _fmtDate(DateTime dt) =>
       '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
 
+  Future<AiBarcodeResult?> _pickAndScanBarcode() async {
+    try {
+      final files = await FilePicker.pickFiles(type: FileType.image);
+      if (files.isEmpty) return null;
+      final picked = files.first;
+      final bytes = await picked.readAsBytes();
+      if (bytes.lengthInBytes > 6 * 1024 * 1024) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('حجم الصورة يتجاوز 6 ميجابايت.')),
+          );
+        }
+        return null;
+      }
+      final ext = picked.name.contains('.')
+          ? picked.name.split('.').last.toLowerCase()
+          : 'jpg';
+      final mime = ext == 'png'
+          ? 'image/png'
+          : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('جاري قراءة الباركود بالذكاء الاصطناعي...'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+      return await ref
+          .read(aiAssistantServiceProvider)
+          .scanBarcodeImage(imageBytes: bytes, mimeType: mime);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e')),
+        );
+      }
+      return null;
+    }
+  }
+
   // --- Dialogs ---
 
   Future<void> _showProductDialog({
     MerchantProduct? existing,
+    String initialBarcode = '',
     required int defaultMinStock,
   }) async {
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final catCtrl = TextEditingController(text: existing?.category ?? 'عام');
+    final barcodeCtrl = TextEditingController(
+      text: existing?.barcode.isNotEmpty == true
+          ? existing!.barcode
+          : initialBarcode,
+    );
     final costCtrl = TextEditingController(
       text: existing != null && existing.costPrice > 0
           ? existing.costPrice.toStringAsFixed(0)
@@ -113,6 +164,39 @@ class _MerchantWorkspaceScreenState
                   decoration: InputDecoration(
                     labelText: 'اسم الصنف / البضاعة *',
                     errorText: nameError,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: barcodeCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'الباركود (قارئ ليزر أو كاميرا AI)',
+                    prefixIcon: const Icon(Icons.qr_code_2_rounded),
+                    suffixIcon: IconButton(
+                      tooltip: 'قراءة الباركود من صورة (AI)',
+                      icon: const Icon(Icons.camera_alt_outlined,
+                          color: merchantAccent),
+                      onPressed: () async {
+                        final res = await _pickAndScanBarcode();
+                        if (res == null) return;
+                        setDialogState(() {
+                          if (res.barcode.isNotEmpty) {
+                            barcodeCtrl.text = res.barcode;
+                          }
+                          if (nameCtrl.text.trim().isEmpty &&
+                              res.productName.isNotEmpty) {
+                            nameCtrl.text = res.productName;
+                          }
+                          if (res.estimatedCategory.isNotEmpty &&
+                              catCtrl.text.trim() == 'عام') {
+                            catCtrl.text = res.estimatedCategory;
+                          }
+                        });
+                      },
+                    ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
@@ -290,6 +374,7 @@ class _MerchantWorkspaceScreenState
         category:
             catCtrl.text.trim().isEmpty ? 'عام' : catCtrl.text.trim(),
         unit: unit,
+        barcode: barcodeCtrl.text.trim(),
         costPrice: double.tryParse(costCtrl.text.trim()) ?? 0,
         sellPrice: double.tryParse(sellCtrl.text.trim()) ?? 0,
         wholesalePrice: double.tryParse(wholesaleCtrl.text.trim()) ?? 0,
@@ -311,6 +396,7 @@ class _MerchantWorkspaceScreenState
 
     nameCtrl.dispose();
     catCtrl.dispose();
+    barcodeCtrl.dispose();
     costCtrl.dispose();
     sellCtrl.dispose();
     wholesaleCtrl.dispose();
@@ -570,6 +656,7 @@ class _MerchantWorkspaceScreenState
     final customNameCtrl = TextEditingController();
     final customQtyCtrl = TextEditingController(text: '1');
     final customPriceCtrl = TextEditingController();
+    final barcodeScanCtrl = TextEditingController();
     String? selectedProductId = products.isNotEmpty ? products.first.id : null;
     bool useWholesale = false;
     int itemQty = 1;
@@ -594,6 +681,43 @@ class _MerchantWorkspaceScreenState
               : (double.tryParse(paidCtrl.text.trim()) ?? 0).clamp(0.0, total);
           final remaining = (total - paid).clamp(0.0, double.infinity);
 
+          void matchAndAddBarcode(String rawCode) {
+            final code = rawCode.trim().toLowerCase();
+            if (code.isEmpty) return;
+            MerchantProduct? hit;
+            for (final p in products) {
+              if (p.barcode.trim().toLowerCase() == code) {
+                hit = p;
+                break;
+              }
+            }
+            if (hit == null) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('لا يوجد صنف مسجل بالباركود: $rawCode')),
+                );
+              }
+              return;
+            }
+            final price = invoiceType == MerchantInvoiceType.sale
+                ? (useWholesale ? hit.effectiveWholesalePrice : hit.sellPrice)
+                : hit.costPrice;
+            setDialogState(() {
+              selectedProductId = hit!.id;
+              lines.add(MerchantInvoiceLine(
+                productId: hit.id,
+                productName: hit.name,
+                qty: itemQty,
+                unitPrice: price,
+                costPrice: hit.costPrice,
+              ));
+              barcodeScanCtrl.clear();
+              if (paymentType == MerchantPaymentType.cash) {
+                paidCtrl.text = calcTotal().toStringAsFixed(0);
+              }
+            });
+          }
+
           return AlertDialog(
             title: Text(invoiceType.label),
             content: SizedBox(
@@ -604,6 +728,31 @@ class _MerchantWorkspaceScreenState
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (products.isNotEmpty) ...[
+                      TextField(
+                        controller: barcodeScanCtrl,
+                        onSubmitted: matchAndAddBarcode,
+                        decoration: InputDecoration(
+                          labelText: 'مسح أو كتابة باركود لإدراج سريع',
+                          isDense: true,
+                          prefixIcon: const Icon(Icons.qr_code_scanner_rounded),
+                          suffixIcon: IconButton(
+                            tooltip: 'قراءة الباركود بالكاميرا (AI)',
+                            icon: const Icon(Icons.camera_alt_outlined,
+                                color: merchantAccent),
+                            onPressed: () async {
+                              final res = await _pickAndScanBarcode();
+                              if (res != null && res.barcode.isNotEmpty) {
+                                barcodeScanCtrl.text = res.barcode;
+                                matchAndAddBarcode(res.barcode);
+                              }
+                            },
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
                       DropdownButtonFormField<String>(
                         initialValue: selectedProductId,
                         isExpanded: true,
@@ -1049,6 +1198,7 @@ class _MerchantWorkspaceScreenState
     customNameCtrl.dispose();
     customQtyCtrl.dispose();
     customPriceCtrl.dispose();
+    barcodeScanCtrl.dispose();
   }
 
   Future<void> _showExpenseDialog() async {
@@ -1181,48 +1331,126 @@ class _MerchantWorkspaceScreenState
   Future<void> _showStoreInfoDialog(MerchantSettings current) async {
     final nameCtrl = TextEditingController(text: current.storeName);
     final phoneCtrl = TextEditingController(text: current.contactPhone);
+    String logo = current.storeLogoBase64;
+    String stamp = current.storeStampBase64;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('بيانات المتجر / التاجر'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'اسم المتجر / المؤسسة',
-                border: OutlineInputBorder(),
-              ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('هوية المتجر والشعار والختم الرقمي'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    Column(
+                      children: [
+                        BrandLogoAvatar(
+                          logoBase64: logo,
+                          fallbackIcon: Icons.storefront_rounded,
+                          accentColor: merchantAccent,
+                          size: 56,
+                        ),
+                        const SizedBox(height: 4),
+                        const Text('الشعار', style: TextStyle(fontSize: 11)),
+                      ],
+                    ),
+                    Column(
+                      children: [
+                        DigitalStampBadge(
+                          stampBase64: stamp,
+                          entityName: nameCtrl.text,
+                          accentColor: merchantAccent,
+                          size: 58,
+                        ),
+                        const SizedBox(height: 4),
+                        const Text('الختم الرقمي', style: TextStyle(fontSize: 11)),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () async {
+                        final picked = await pickBrandLogoBase64(ctx);
+                        if (picked != null) {
+                          setDialogState(() => logo = picked);
+                        }
+                      },
+                      icon: const Icon(Icons.image_outlined, size: 17),
+                      label: Text(logo.isEmpty ? 'رفع الشعار' : 'تغيير الشعار'),
+                    ),
+                    TextButton.icon(
+                      onPressed: () async {
+                        final picked = await pickBrandLogoBase64(ctx);
+                        if (picked != null) {
+                          setDialogState(() => stamp = picked);
+                        }
+                      },
+                      icon: const Icon(Icons.approval_outlined, size: 17),
+                      label: Text(stamp.isEmpty ? 'رفع صورة ختم' : 'تغيير الختم'),
+                    ),
+                    if (logo.isNotEmpty || stamp.isNotEmpty)
+                      TextButton(
+                        onPressed: () => setDialogState(() {
+                          logo = '';
+                          stamp = '';
+                        }),
+                        child: const Text(
+                          'إعادة الافتراضي',
+                          style: TextStyle(color: AppColors.statusExpired, fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: nameCtrl,
+                  onChanged: (_) => setDialogState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'اسم المتجر / المؤسسة',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'رقم الهاتف للفواتير',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: phoneCtrl,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                labelText: 'رقم الهاتف للفواتير',
-                border: OutlineInputBorder(),
-              ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: merchantAccent),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حفظ'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: merchantAccent),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('حفظ'),
-          ),
-        ],
       ),
     );
     if (ok == true) {
       await ref.read(merchantSettingsProvider.notifier).setStoreInfo(
             storeName: nameCtrl.text,
             contactPhone: phoneCtrl.text,
+            storeLogoBase64: logo,
+            storeStampBase64: stamp,
           );
     }
     nameCtrl.dispose();
@@ -1276,7 +1504,36 @@ ${settings.contactPhone.isNotEmpty ? 'للتواصل: ${settings.contactPhone}' 
     final asyncData = ref.watch(merchantWorkspaceProvider);
     final data = asyncData.asData?.value ?? const MerchantWorkspaceData();
     final settings = ref.watch(merchantSettingsProvider);
+    final teamState = ref.watch(teamSyncProvider);
+    final isCashier = teamState.isCashier;
     final symbol = settings.currencySymbol;
+
+    final tabDefs = <({String label, IconData icon, Widget body})>[
+      (
+        label: 'البيع والفواتير',
+        icon: Icons.point_of_sale_rounded,
+        body: _buildSalesTab(theme, data, settings, symbol, isCashier: isCashier),
+      ),
+      (
+        label: 'المخزون',
+        icon: Icons.inventory_2_outlined,
+        body: _buildInventoryTab(theme, data, settings, symbol, isCashier: isCashier),
+      ),
+      if (!isCashier)
+        (
+          label: 'الديون (لنا/علينا)',
+          icon: Icons.account_balance_wallet_outlined,
+          body: _buildDebtsTab(theme, data, settings, symbol),
+        ),
+      if (!isCashier)
+        (
+          label: 'التقارير والإعدادات',
+          icon: Icons.analytics_outlined,
+          body: _buildReportsAndSettingsTab(theme, data, settings, symbol),
+        ),
+    ];
+
+    final activeIdx = _selectedTabIndex.clamp(0, tabDefs.length - 1);
 
     return PopScope(
       canPop: false,
@@ -1285,28 +1542,84 @@ ${settings.contactPhone.isNotEmpty ? 'للتواصل: ${settings.contactPhone}' 
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('التاجر والمبيعات'),
-          bottom: TabBar(
-            controller: _tabCtrl,
-            isScrollable: true,
-            labelColor: merchantAccent,
-            indicatorColor: merchantAccent,
-            tabs: const [
-              Tab(icon: Icon(Icons.point_of_sale_rounded), text: 'البيع والفواتير'),
-              Tab(icon: Icon(Icons.inventory_2_outlined), text: 'المخزون'),
-              Tab(icon: Icon(Icons.account_balance_wallet_outlined), text: 'الديون (لنا/علينا)'),
-              Tab(icon: Icon(Icons.analytics_outlined), text: 'التقارير والإعدادات'),
+          title: Row(
+            children: [
+              const Text('التاجر والمبيعات'),
+              if (isCashier) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: merchantAccent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    'صلاحية كاشير',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: merchantAccent,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(48),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(
+                children: List.generate(tabDefs.length, (i) {
+                  final tab = tabDefs[i];
+                  final selected = i == activeIdx;
+                  return Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => setState(() => _selectedTabIndex = i),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? merchantAccent
+                              : merchantAccent.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              tab.icon,
+                              size: 16,
+                              color: selected ? Colors.white : merchantAccent,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              tab.label,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.bold,
+                                color: selected ? Colors.white : merchantAccent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ),
         ),
-        body: TabBarView(
-          controller: _tabCtrl,
-          children: [
-            _buildSalesTab(theme, data, settings, symbol),
-            _buildInventoryTab(theme, data, settings, symbol),
-            _buildDebtsTab(theme, data, settings, symbol),
-            _buildReportsAndSettingsTab(theme, data, settings, symbol),
-          ],
+        body: IndexedStack(
+          index: activeIdx,
+          children: tabDefs.map((t) => t.body).toList(),
         ),
       ),
     );
@@ -1317,9 +1630,13 @@ ${settings.contactPhone.isNotEmpty ? 'للتواصل: ${settings.contactPhone}' 
     ThemeData theme,
     MerchantWorkspaceData data,
     MerchantSettings settings,
-    String symbol,
-  ) {
+    String symbol, {
+    bool isCashier = false,
+  }) {
     final filteredInvoices = data.invoices.where((i) {
+      if (isCashier && i.invoiceType != MerchantInvoiceType.sale) {
+        return false;
+      }
       if (_invoiceFilter == 'sale') {
         return i.invoiceType == MerchantInvoiceType.sale;
       }
@@ -1345,39 +1662,43 @@ ${settings.contactPhone.isNotEmpty ? 'للتواصل: ${settings.contactPhone}' 
                 icon: Icons.point_of_sale,
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _KpiBox(
-                label: 'ربح اليوم',
-                value: _fmtMoney(data.todayProfitTotal, symbol),
-                color: AppColors.statusActive,
-                icon: Icons.trending_up,
+            if (!isCashier) ...[
+              const SizedBox(width: 10),
+              Expanded(
+                child: _KpiBox(
+                  label: 'ربح اليوم',
+                  value: _fmtMoney(data.todayProfitTotal, symbol),
+                  color: AppColors.statusActive,
+                  icon: Icons.trending_up,
+                ),
               ),
-            ),
+            ],
           ],
         ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _KpiBox(
-                label: 'لنا (العملاء)',
-                value: _fmtMoney(data.totalReceivable, symbol),
-                color: AppColors.primary,
-                icon: Icons.arrow_downward_rounded,
+        if (!isCashier) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _KpiBox(
+                  label: 'لنا (العملاء)',
+                  value: _fmtMoney(data.totalReceivable, symbol),
+                  color: AppColors.primary,
+                  icon: Icons.arrow_downward_rounded,
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _KpiBox(
-                label: 'علينا (الموردون)',
-                value: _fmtMoney(data.totalPayable, symbol),
-                color: AppColors.statusExpired,
-                icon: Icons.arrow_upward_rounded,
+              const SizedBox(width: 10),
+              Expanded(
+                child: _KpiBox(
+                  label: 'علينا (الموردون)',
+                  value: _fmtMoney(data.totalPayable, symbol),
+                  color: AppColors.statusExpired,
+                  icon: Icons.arrow_upward_rounded,
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
         const SizedBox(height: 14),
         Row(
           children: [
@@ -1398,27 +1719,45 @@ ${settings.contactPhone.isNotEmpty ? 'للتواصل: ${settings.contactPhone}' 
                 label: const Text('فاتورة بيع جديدة'),
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: merchantAccent,
-                  side: const BorderSide(color: merchantAccent),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+            if (!isCashier) ...[
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: merchantAccent,
+                    side: const BorderSide(color: merchantAccent),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  onPressed: () => _showInvoiceDialog(
+                    invoiceType: MerchantInvoiceType.purchase,
+                    products: data.products,
+                    parties: data.parties,
+                    symbol: symbol,
+                  ),
+                  icon: const Icon(Icons.local_shipping_outlined),
+                  label: const Text('شراء / توريد'),
                 ),
-                onPressed: () => _showInvoiceDialog(
-                  invoiceType: MerchantInvoiceType.purchase,
-                  products: data.products,
-                  parties: data.parties,
-                  symbol: symbol,
-                ),
-                icon: const Icon(Icons.local_shipping_outlined),
-                label: const Text('شراء / توريد'),
               ),
-            ),
+            ],
           ],
         ),
-        const SizedBox(height: 16),
+        if (!isCashier) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              side: BorderSide(color: AppColors.primary.withValues(alpha: 0.45)),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+            ),
+            onPressed: () => showSupplierInvoiceScannerSheet(
+              context,
+              targetWorkspace: 'merchant',
+            ),
+            icon: const Icon(Icons.document_scanner_rounded, size: 18),
+            label: const Text('مسح فاتورة مورد بالكاميرا (AI OCR) وتوريد الأصناف'),
+          ),
+        ],
+        const SizedBox(height: 14),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -1471,18 +1810,29 @@ ${settings.contactPhone.isNotEmpty ? 'للتواصل: ${settings.contactPhone}' 
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
+                      tooltip: 'تصدير فاتورة PDF بشعار المتجر',
+                      icon: const Icon(Icons.picture_as_pdf_outlined,
+                          size: 20, color: merchantAccent),
+                      onPressed: () => exportAndShareMerchantInvoicePdf(
+                        context: context,
+                        invoice: inv,
+                        settings: settings,
+                      ),
+                    ),
+                    IconButton(
                       tooltip: 'مشاركة عبر واتساب',
                       icon: const Icon(Icons.share_outlined, size: 20),
                       onPressed: () => _shareInvoiceWhatsApp(inv, settings),
                     ),
-                    IconButton(
-                      tooltip: 'حذف الفاتورة',
-                      icon: const Icon(Icons.delete_outline,
-                          size: 20, color: AppColors.textSecondary),
-                      onPressed: () => ref
-                          .read(merchantWorkspaceProvider.notifier)
-                          .deleteInvoice(inv.id),
-                    ),
+                    if (!isCashier)
+                      IconButton(
+                        tooltip: 'حذف الفاتورة',
+                        icon: const Icon(Icons.delete_outline,
+                            size: 20, color: AppColors.textSecondary),
+                        onPressed: () => ref
+                            .read(merchantWorkspaceProvider.notifier)
+                            .deleteInvoice(inv.id),
+                      ),
                   ],
                 ),
               ),
@@ -1497,14 +1847,16 @@ ${settings.contactPhone.isNotEmpty ? 'للتواصل: ${settings.contactPhone}' 
     ThemeData theme,
     MerchantWorkspaceData data,
     MerchantSettings settings,
-    String symbol,
-  ) {
+    String symbol, {
+    bool isCashier = false,
+  }) {
     final q = _stockQuery.trim().toLowerCase();
     final filtered = data.products.where((p) {
       final matchesQ = q.isEmpty ||
           p.name.toLowerCase().contains(q) ||
           p.category.toLowerCase().contains(q) ||
-          p.supplierName.toLowerCase().contains(q);
+          p.supplierName.toLowerCase().contains(q) ||
+          p.barcode.toLowerCase().contains(q);
       if (!matchesQ) return false;
       if (_stockFilter == 'low') return p.isLowStock;
       if (_stockFilter == 'out') return p.isOutOfStock;
@@ -1521,7 +1873,28 @@ ${settings.contactPhone.isNotEmpty ? 'للتواصل: ${settings.contactPhone}' 
                 onChanged: (v) => setState(() => _stockQuery = v),
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search),
-                  hintText: 'بحث في الأصناف والبضاعة...',
+                  suffixIcon: IconButton(
+                    tooltip: 'بحث بالباركود عبر الكاميرا (AI)',
+                    icon: const Icon(Icons.qr_code_scanner_rounded,
+                        color: merchantAccent),
+                    onPressed: () async {
+                      final res = await _pickAndScanBarcode();
+                      if (res == null || !mounted) return;
+                      if (res.barcode.isNotEmpty) {
+                        final found = data.products.any(
+                          (p) => p.barcode == res.barcode,
+                        );
+                        setState(() => _stockQuery = res.barcode);
+                        if (!found && mounted) {
+                          await _showProductDialog(
+                            initialBarcode: res.barcode,
+                            defaultMinStock: settings.defaultMinStockAlert,
+                          );
+                        }
+                      }
+                    },
+                  ),
+                  hintText: 'بحث بالاسم أو الباركود أو المورد...',
                   isDense: true,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -1530,16 +1903,51 @@ ${settings.contactPhone.isNotEmpty ? 'للتواصل: ${settings.contactPhone}' 
               ),
             ),
             const SizedBox(width: 8),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: merchantAccent),
-              onPressed: () => _showProductDialog(
-                defaultMinStock: settings.defaultMinStockAlert,
+            if (!isCashier)
+              FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: merchantAccent),
+                onPressed: () => _showProductDialog(
+                  defaultMinStock: settings.defaultMinStockAlert,
+                ),
+                icon: const Icon(Icons.add),
+                label: const Text('صنف جديد'),
               ),
-              icon: const Icon(Icons.add),
-              label: const Text('صنف جديد'),
-            ),
           ],
         ),
+        if (!isCashier) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => showSupplierInvoiceScannerSheet(
+                    context,
+                    targetWorkspace: 'merchant',
+                  ),
+                  icon: const Icon(Icons.document_scanner_rounded, size: 17),
+                  label: const Text(
+                    'مسح فاتورة مورد',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => showInventoryForecastSheet(
+                    context,
+                    targetWorkspace: 'merchant',
+                  ),
+                  icon: const Icon(Icons.auto_graph_rounded, size: 17),
+                  label: const Text(
+                    'توقعات النفاد والراكد',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 10),
         Row(
           children: [
@@ -1607,8 +2015,9 @@ ${settings.contactPhone.isNotEmpty ? 'للتواصل: ${settings.contactPhone}' 
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'شراء: ${_fmtMoney(p.costPrice, symbol)} · بيع: ${_fmtMoney(p.sellPrice, symbol)}'
-                      '${p.wholesalePrice > 0 ? ' · جملة: ${_fmtMoney(p.wholesalePrice, symbol)}' : ''}',
+                      '${isCashier ? '' : 'شراء: ${_fmtMoney(p.costPrice, symbol)} · '}بيع: ${_fmtMoney(p.sellPrice, symbol)}'
+                      '${p.wholesalePrice > 0 ? ' · جملة: ${_fmtMoney(p.wholesalePrice, symbol)}' : ''}'
+                      '${p.barcode.isNotEmpty ? ' · باركود: ${p.barcode}' : ''}',
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppColors.textSecondary,
@@ -1617,48 +2026,51 @@ ${settings.contactPhone.isNotEmpty ? 'للتواصل: ${settings.contactPhone}' 
                     const SizedBox(height: 6),
                     Row(
                       children: [
-                        Text(
-                          'الربح/وحدة: ${_fmtMoney(p.unitProfit, symbol)}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.statusActive,
-                            fontWeight: FontWeight.w600,
+                        if (!isCashier)
+                          Text(
+                            'الربح/وحدة: ${_fmtMoney(p.unitProfit, symbol)}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.statusActive,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
                         const Spacer(),
-                        IconButton(
-                          tooltip: 'إنقاص 1',
-                          icon: const Icon(Icons.remove_circle_outline, size: 20),
-                          onPressed: p.stockQty > 0
-                              ? () => ref
-                                  .read(merchantWorkspaceProvider.notifier)
-                                  .adjustProductStock(p.id, -1)
-                              : null,
-                        ),
-                        IconButton(
-                          tooltip: 'زيادة 1',
-                          icon: const Icon(Icons.add_circle_outline,
-                              size: 20, color: merchantAccent),
-                          onPressed: () => ref
-                              .read(merchantWorkspaceProvider.notifier)
-                              .adjustProductStock(p.id, 1),
-                        ),
-                        IconButton(
-                          tooltip: 'تعديل',
-                          icon: const Icon(Icons.edit_outlined, size: 20),
-                          onPressed: () => _showProductDialog(
-                            existing: p,
-                            defaultMinStock: settings.defaultMinStockAlert,
+                        if (!isCashier) ...[
+                          IconButton(
+                            tooltip: 'إنقاص 1',
+                            icon: const Icon(Icons.remove_circle_outline, size: 20),
+                            onPressed: p.stockQty > 0
+                                ? () => ref
+                                    .read(merchantWorkspaceProvider.notifier)
+                                    .adjustProductStock(p.id, -1)
+                                : null,
                           ),
-                        ),
-                        IconButton(
-                          tooltip: 'حذف',
-                          icon: const Icon(Icons.delete_outline,
-                              size: 20, color: AppColors.textSecondary),
-                          onPressed: () => ref
-                              .read(merchantWorkspaceProvider.notifier)
-                              .deleteProduct(p.id),
-                        ),
+                          IconButton(
+                            tooltip: 'زيادة 1',
+                            icon: const Icon(Icons.add_circle_outline,
+                                size: 20, color: merchantAccent),
+                            onPressed: () => ref
+                                .read(merchantWorkspaceProvider.notifier)
+                                .adjustProductStock(p.id, 1),
+                          ),
+                          IconButton(
+                            tooltip: 'تعديل',
+                            icon: const Icon(Icons.edit_outlined, size: 20),
+                            onPressed: () => _showProductDialog(
+                              existing: p,
+                              defaultMinStock: settings.defaultMinStockAlert,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'حذف',
+                            icon: const Icon(Icons.delete_outline,
+                                size: 20, color: AppColors.textSecondary),
+                            onPressed: () => ref
+                                .read(merchantWorkspaceProvider.notifier)
+                                .deleteProduct(p.id),
+                          ),
+                        ],
                       ],
                     ),
                   ],
@@ -1982,17 +2394,41 @@ ${settings.contactPhone.isNotEmpty ? 'للتواصل: ${settings.contactPhone}' 
                 ),
               )),
 
-        const SizedBox(height: 20),
-        const Divider(),
-        const SizedBox(height: 14),
-
-        const SettingsSectionTitle('إعدادات المتجر والعملة'),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Card(
           child: ListTile(
             leading: CircleAvatar(
               backgroundColor: merchantAccent.withValues(alpha: 0.14),
-              child: const Icon(Icons.storefront, color: merchantAccent),
+              child: const Icon(Icons.auto_graph_rounded, color: merchantAccent),
+            ),
+            title: const Text(
+              'التنبؤ بنفاد المخزون والأصناف الراكدة',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: const Text(
+              'تحليل سرعة السحب واقتراح كمية الطلب لمدة 14 يوماً',
+              style: TextStyle(fontSize: 12),
+            ),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => showInventoryForecastSheet(
+              context,
+              targetWorkspace: 'merchant',
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        const Divider(),
+        const SizedBox(height: 14),
+
+        const SettingsSectionTitle('إعدادات المتجر والشعار والعملة'),
+        const SizedBox(height: 8),
+        Card(
+          child: ListTile(
+            leading: BrandLogoAvatar(
+              logoBase64: settings.storeLogoBase64,
+              fallbackIcon: Icons.storefront,
+              accentColor: merchantAccent,
+              size: 44,
             ),
             title: Text(settings.storeName,
                 style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -2020,6 +2456,54 @@ ${settings.contactPhone.isNotEmpty ? 'للتواصل: ${settings.contactPhone}' 
               if (code != null) notifier.setCurrency(code);
             },
           ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.calculate_outlined, color: merchantAccent),
+          title: const Text('محول العملات الذكي وتحويل الأسعار'),
+          subtitle: const Text('حساب فوري وتحويل تلقائي لأسعار المتجر بين العملات'),
+          trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+          onTap: () => showCurrencyConverterSheet(
+            context,
+            ref,
+            currentCurrency: settings.currency,
+            onSwitchStoreCurrency: (targetCode, factor) async {
+              final mNotifier = ref.read(merchantWorkspaceProvider.notifier);
+              for (final p in data.products) {
+                await mNotifier.upsertProduct(
+                  p.copyWith(
+                    costPrice: double.parse((p.costPrice * factor).toStringAsFixed(2)),
+                    sellPrice: double.parse((p.sellPrice * factor).toStringAsFixed(2)),
+                    wholesalePrice:
+                        double.parse((p.wholesalePrice * factor).toStringAsFixed(2)),
+                    updatedAt: DateTime.now(),
+                  ),
+                );
+              }
+              await notifier.setCurrency(targetCode);
+            },
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.translate_rounded, color: merchantAccent),
+          title: const Text('لغة التطبيق'),
+          trailing: DropdownButton<AppLanguage>(
+            value: ref.watch(appLocaleProvider),
+            items: AppLanguage.values
+                .map((l) => DropdownMenuItem(value: l, child: Text(l.nativeLabel)))
+                .toList(),
+            onChanged: (lang) {
+              if (lang != null) {
+                ref.read(appLocaleProvider.notifier).setLanguage(lang);
+              }
+            },
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.widgets_outlined, color: merchantAccent),
+          title: const Text('ويدجت الشاشة الرئيسية'),
+          subtitle: const Text('متابعة المبيعات والمهام والوثائق من خارج التطبيق'),
+          trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+          onTap: () => showHomeWidgetPreviewSheet(context),
         ),
         SwitchListTile(
           secondary: const Icon(Icons.notifications_active_outlined,

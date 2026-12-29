@@ -3,10 +3,23 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { GoogleGenAI, Type } from '@google/genai';
+import { registerTeamSyncRoutes } from './server/teamSync.ts';
 
 const PORT = 3000;
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const ALLOWED_AUDIO_MIME_TYPES = new Set([
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/mp4',
+  'audio/m4a',
+  'audio/aac',
+  'audio/ogg',
+  'audio/webm',
+]);
 const MAX_BASE64_LENGTH = 8 * 1024 * 1024; // ~6MB binary image
+const MAX_AUDIO_BASE64_LENGTH = 8 * 1024 * 1024; // ~6MB audio clip
 
 const VALID_CATEGORIES = new Set([
   'identity',
@@ -125,12 +138,31 @@ function getGeminiClient() {
   });
 }
 
+function getGeminiAudioClient() {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return null;
+  }
+  return new GoogleGenAI({
+    apiKey,
+    apiVersion: 'v1beta',
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '10mb' }));
 
   app.use('/api', (req, res, next) => {
+    if (req.path.startsWith('/team')) {
+      return next();
+    }
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -768,6 +800,651 @@ async function startServer() {
       return res.status(mapped.status).json({ error: mapped.error });
     }
   });
+
+  app.post('/api/transcribe-audio', async (req, res) => {
+    try {
+      const body = req.body as { audioBase64?: unknown; mimeType?: unknown };
+      const rawBase64 =
+        typeof body?.audioBase64 === 'string' ? body.audioBase64.trim() : '';
+      const rawMime =
+        typeof body?.mimeType === 'string'
+          ? body.mimeType.trim().toLowerCase()
+          : '';
+      const mimeType = rawMime === 'audio/m4a' ? 'audio/mp4' : rawMime === 'audio/x-wav' ? 'audio/wav' : rawMime;
+
+      if (!ALLOWED_AUDIO_MIME_TYPES.has(rawMime) && !ALLOWED_AUDIO_MIME_TYPES.has(mimeType)) {
+        return res.status(400).json({
+          error:
+            'صيغة الملف الصوتي غير مدعومة. الصيغ المدعومة: MP3, WAV, M4A, AAC, OGG, WebM.',
+        });
+      }
+
+      if (!rawBase64 || rawBase64.length > MAX_AUDIO_BASE64_LENGTH) {
+        return res.status(400).json({
+          error: 'حجم التسجيل الصوتي غير صالح أو يتجاوز الحد المسموح (6 ميجابايت).',
+        });
+      }
+
+      const cleanedBase64 = rawBase64.replace(
+        /^data:audio\/[a-zA-Z0-9.+-]+;base64,/,
+        ''
+      );
+      if (!/^[A-Za-z0-9+/=\r\n]+$/.test(cleanedBase64)) {
+        return res.status(400).json({
+          error: 'بيانات الملف الصوتي غير صالحة.',
+        });
+      }
+
+      const audioAi = getGeminiAudioClient();
+      if (!audioAi) {
+        return res.status(503).json({
+          error:
+            'مفتاح Gemini API غير مهيأ على الخادم. يرجى التحقق من Settings > Secrets.',
+        });
+      }
+
+      const interaction = await audioAi.interactions.create({
+        model: 'gemini-3.5-transcribe',
+        store: false,
+        input: [
+          {
+            type: 'audio',
+            data: cleanedBase64,
+            mime_type: mimeType,
+          },
+          {
+            type: 'text',
+            text: 'حوّل هذا المقطع الصوتي إلى نص عربي واضح ودقيق كما نطقه المتحدث دون أي إضافات أو مقدمات، مع كتابة الأرقام وأسماء المنتجات والأدوية بدقة.',
+          },
+        ],
+      });
+
+      const transcribedText = (interaction.output_text ?? '').trim();
+      if (!transcribedText) {
+        return res.status(502).json({
+          error: 'لم يتمكن المساعد من تمييز كلام واضح في التسجيل الصوتي.',
+        });
+      }
+
+      return res.json({ text: transcribedText });
+    } catch (error) {
+      console.error('[transcribe-audio] Error:', error);
+      const mapped = mapGeminiError(
+        error,
+        'تعذر تحويل التسجيل الصوتي إلى نص حالياً.'
+      );
+      return res.status(mapped.status).json({ error: mapped.error });
+    }
+  });
+
+  app.post('/api/universal-command', async (req, res) => {
+    try {
+      const body = req.body as {
+        text?: unknown;
+        activeWorkspace?: unknown;
+        todayIso?: unknown;
+      };
+      const text = typeof body?.text === 'string' ? body.text.trim() : '';
+      if (!text || text.length > 1000) {
+        return res.status(400).json({
+          error: 'يرجى كتابة أو إملاء أمر واضح (بحد أقصى 1000 حرف).',
+        });
+      }
+
+      const activeWorkspace =
+        typeof body?.activeWorkspace === 'string'
+          ? body.activeWorkspace.trim()
+          : 'documents';
+      const todayIso =
+        typeof body?.todayIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.todayIso)
+          ? body.todayIso
+          : new Date().toISOString().slice(0, 10);
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.status(503).json({
+          error:
+            'مفتاح Gemini API غير مهيأ على الخادم. يرجى التحقق من Settings > Secrets.',
+        });
+      }
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        system_instruction:
+          'أنت العقل المدبر لتطبيق «مُنظّم» الذي يضم 5 مساحات: (1) التاجر merchant (فواتير بيع/شراء، مخزون، ديون، مصاريف)، ' +
+          '(2) وثائقي documents (تجديد الوثائق والمواعيد والتنبيهات)، (3) إدارة الوقت timeManagement (مهام يومية وجلسات تركيز)، ' +
+          '(4) الطبيب doctor (إضافة مريض أو متابعة)، (5) الصيدلي والمندوب pharmacist (توزيع دفعات أدوية على صيدليات، صرف وصفة دواء). ' +
+          'حلّل جملة المستخدم وحدد النية (intent) والمساحة الأنسب، واستخرج الحقول بدقة. حوّل التواريخ النسبية مثل بكرة/بعد أسبوع إلى YYYY-MM-DD اعتماداً على تاريخ اليوم.',
+        input:
+          `تاريخ اليوم: ${todayIso}\n` +
+          `المساحة المفتوحة حالياً لدى المستخدم: ${activeWorkspace}\n` +
+          `الأمر المطلوب: "${text}"`,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              intent: {
+                type: 'string',
+                description:
+                  'واحدة فقط من: merchant_sale, merchant_purchase, merchant_expense, wathaiqi_doc, time_task, doctor_patient, pharmacy_rep_drop, pharmacy_dispense',
+              },
+              workspace: {
+                type: 'string',
+                description:
+                  'واحدة فقط من: merchant, documents, timeManagement, doctor, pharmacist',
+              },
+              summary: {
+                type: 'string',
+                description: 'جملة عربية قصيرة تصف العملية التي سيتم تنفيذها للمستخدم لتأكيدها.',
+              },
+              title: {
+                type: 'string',
+                description: 'عنوان الوثيقة أو المهمة أو وصف المصروف أو اسم المريض.',
+              },
+              partyName: {
+                type: 'string',
+                description: 'اسم العميل أو المورد أو الصيدلية أو المريض.',
+              },
+              phone: {
+                type: 'string',
+                description: 'رقم الهاتف إن ذُكر.',
+              },
+              productName: {
+                type: 'string',
+                description: 'اسم البضاعة أو الصنف أو الدواء.',
+              },
+              qty: {
+                type: 'integer',
+                description: 'الكمية العددية (الافتراضي 1).',
+              },
+              bonusQty: {
+                type: 'integer',
+                description: 'كمية البونص المجانية إن ذُكرت (الافتراضي 0).',
+              },
+              unitPrice: {
+                type: 'number',
+                description: 'سعر الوحدة الواحدة إن ذُكر، وإلا 0.',
+              },
+              totalAmount: {
+                type: 'number',
+                description: 'المبلغ الإجمالي للمبيعات أو الشراء أو المصروف.',
+              },
+              paidAmount: {
+                type: 'number',
+                description: 'المبلغ المدفوع فعلياً (0 إذا كان آجل بالكامل).',
+              },
+              isCredit: {
+                type: 'boolean',
+                description: 'true إذا ذُكر آجل أو دين أو لم يُدفع كامل المبلغ.',
+              },
+              category: {
+                type: 'string',
+                description:
+                  'لوثائقي: identity, vehicle, housing, subscription, health, appointment, education, work, warranty. للمصروف: نقل وشحن, إيجار, رواتب, أخرى. للوقت: عمل, شخصي, دراسة.',
+              },
+              dateIso: {
+                type: 'string',
+                description: 'التاريخ بصيغة YYYY-MM-DD (الافتراضي تاريخ اليوم).',
+              },
+              time: {
+                type: 'string',
+                description: 'الوقت بصيغة HH:mm إن ذُكر.',
+              },
+              durationMinutes: {
+                type: 'integer',
+                description: 'المدة بالدقائق للمهمة أو الأيام لصرف الدواء.',
+              },
+              priority: {
+                type: 'string',
+                description: 'لإدارة الوقت: high, medium, normal.',
+              },
+              dosage: {
+                type: 'string',
+                description: 'تعليمات الجرعة لصرف الصيدلي.',
+              },
+              notes: {
+                type: 'string',
+                description: 'أي تفاصيل إضافية مفيدة.',
+              },
+            },
+            required: ['intent', 'workspace', 'summary'],
+          },
+        },
+      });
+
+      const rawText = (interaction.output_text ?? '').trim();
+      if (!rawText) {
+        return res.status(502).json({
+          error: 'تعذر فهم الأمر الصوتي. جرّب صياغة أوضح.',
+        });
+      }
+
+      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+      const validIntents = new Set([
+        'merchant_sale',
+        'merchant_purchase',
+        'merchant_expense',
+        'wathaiqi_doc',
+        'time_task',
+        'doctor_patient',
+        'pharmacy_rep_drop',
+        'pharmacy_dispense',
+      ]);
+      const validWorkspaces = new Set([
+        'merchant',
+        'documents',
+        'timeManagement',
+        'doctor',
+        'pharmacist',
+      ]);
+
+      const intent =
+        typeof parsed.intent === 'string' && validIntents.has(parsed.intent)
+          ? parsed.intent
+          : 'time_task';
+      const workspace =
+        typeof parsed.workspace === 'string' && validWorkspaces.has(parsed.workspace)
+          ? parsed.workspace
+          : 'timeManagement';
+
+      const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+      const num = (v: unknown) =>
+        typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0;
+      const intVal = (v: unknown, def = 1) =>
+        typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.round(v)) : def;
+
+      const qty = Math.max(1, intVal(parsed.qty, 1));
+      const unitPrice = num(parsed.unitPrice);
+      let totalAmount = num(parsed.totalAmount);
+      if (totalAmount <= 0 && unitPrice > 0) {
+        totalAmount = qty * unitPrice;
+      }
+      const isCredit = Boolean(parsed.isCredit);
+      let paidAmount = num(parsed.paidAmount);
+      if (!isCredit && paidAmount <= 0 && totalAmount > 0) {
+        paidAmount = totalAmount;
+      }
+
+      return res.json({
+        intent,
+        workspace,
+        summary: str(parsed.summary) || 'تنفيذ العملية المطلوبة',
+        title: str(parsed.title),
+        partyName: str(parsed.partyName),
+        phone: str(parsed.phone),
+        productName: str(parsed.productName),
+        qty,
+        bonusQty: intVal(parsed.bonusQty, 0),
+        unitPrice,
+        totalAmount,
+        paidAmount,
+        isCredit,
+        category: str(parsed.category),
+        dateIso: /^\d{4}-\d{2}-\d{2}$/.test(str(parsed.dateIso))
+          ? str(parsed.dateIso)
+          : todayIso,
+        time: /^([01]\d|2[0-3]):[0-5]\d$/.test(str(parsed.time))
+          ? str(parsed.time)
+          : '',
+        durationMinutes: intVal(parsed.durationMinutes, 25),
+        priority: ['high', 'medium', 'normal'].includes(str(parsed.priority))
+          ? str(parsed.priority)
+          : 'normal',
+        dosage: str(parsed.dosage),
+        notes: str(parsed.notes),
+      });
+    } catch (error) {
+      console.error('[universal-command] Error:', error);
+      const mapped = mapGeminiError(
+        error,
+        'تعذر تحليل الأمر الذكي حالياً. حاول مرة أخرى.'
+      );
+      return res.status(mapped.status).json({ error: mapped.error });
+    }
+  });
+
+  app.post('/api/scan-supplier-invoice', async (req, res) => {
+    try {
+      const body = req.body as {
+        imageBase64?: unknown;
+        mimeType?: unknown;
+        targetWorkspace?: unknown;
+      };
+      const rawBase64 =
+        typeof body?.imageBase64 === 'string' ? body.imageBase64.trim() : '';
+      const mimeType =
+        typeof body?.mimeType === 'string' ? body.mimeType.trim() : '';
+      const targetWorkspace =
+        body?.targetWorkspace === 'pharmacist' ? 'pharmacist' : 'merchant';
+
+      if (!ALLOWED_MIME_TYPES.has(mimeType)) {
+        return res.status(400).json({
+          error: 'نوع الملف غير مدعوم. يرجى رفع صورة فاتورة بصيغة JPG أو PNG أو WebP.',
+        });
+      }
+      if (!rawBase64 || rawBase64.length > MAX_BASE64_LENGTH) {
+        return res.status(400).json({
+          error: 'حجم الصورة غير صالح أو يتجاوز الحد المسموح (6 ميجابايت).',
+        });
+      }
+      const cleanedBase64 = rawBase64.replace(
+        /^data:image\/[a-zA-Z+]+;base64,/,
+        ''
+      );
+      if (!/^[A-Za-z0-9+/=\r\n]+$/.test(cleanedBase64)) {
+        return res.status(400).json({
+          error: 'بيانات الصورة غير صالحة.',
+        });
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.status(503).json({
+          error:
+            'مفتاح Gemini API غير مهيأ على الخادم. يرجى التحقق من Settings > Secrets.',
+        });
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      const interaction = await ai.interactions.create({
+        model: 'gemini-4-hydrogen',
+        store: false,
+        system_instruction:
+          'أنت مدخل بيانات محاسبي ومخزني محترف. اقرأ صورة فاتورة المورد أو قائمة الشراء العربية/الإنجليزية واستخرج اسم المورد والتاريخ وكل الأصناف والكميات والأسعار بدقة متناهية. لا تخترع أصنافاً غير ظاهرة.',
+        input: [
+          {
+            type: 'image',
+            data: cleanedBase64,
+            mime_type: mimeType,
+          },
+          {
+            type: 'text',
+            text:
+              `استخرج بنود فاتورة التوريد هذه لتجهيز إدخالها في مخزون ${
+                targetWorkspace === 'pharmacist' ? 'الصيدلية والأدوية' : 'المتجر والتاجر'
+              }. تاريخ اليوم: ${today}.`,
+          },
+        ],
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              supplierName: {
+                type: 'string',
+                description: 'اسم المورد أو الشركة أو المخزن المصدر للفاتورة.',
+              },
+              invoiceDate: {
+                type: 'string',
+                description: 'تاريخ الفاتورة بصيغة YYYY-MM-DD إن ظهر، وإلا اليوم.',
+              },
+              totalAmount: {
+                type: 'number',
+                description: 'الإجمالي النهائي للفاتورة كرقم.',
+              },
+              paidAmount: {
+                type: 'number',
+                description: 'المبلغ المدفوع إن ذُكر، وإلا 0.',
+              },
+              items: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    name: {
+                      type: 'string',
+                      description: 'اسم الصنف أو الدواء التجاري.',
+                    },
+                    genericName: {
+                      type: 'string',
+                      description: 'المادة الفعالة أو التصنيف الفرعي إن وُجد.',
+                    },
+                    barcode: {
+                      type: 'string',
+                      description: 'الباركود أو الكود المطبوع بجانب الصنف إن وُجد.',
+                    },
+                    unit: {
+                      type: 'string',
+                      description: 'الوحدة مثل: حبة، علبة، كرتون، درزن.',
+                    },
+                    qty: {
+                      type: 'integer',
+                      description: 'الكمية المشتراة كرقم صحيح.',
+                    },
+                    costPrice: {
+                      type: 'number',
+                      description: 'سعر شراء الوحدة الواحدة.',
+                    },
+                    sellPrice: {
+                      type: 'number',
+                      description: 'سعر البيع المقترح للوحدة إن وُجد (أو 0).',
+                    },
+                    batchNumber: {
+                      type: 'string',
+                      description: 'رقم التشغيلة Batch إن وُجد.',
+                    },
+                    expiryDate: {
+                      type: 'string',
+                      description: 'تاريخ انتهاء الصلاحية YYYY-MM-DD إن وُجد.',
+                    },
+                  },
+                  required: ['name', 'qty', 'costPrice'],
+                },
+              },
+            },
+            required: ['supplierName', 'items'],
+          },
+        },
+      });
+
+      const rawText = (interaction.output_text ?? '').trim();
+      if (!rawText) {
+        return res.status(502).json({
+          error: 'تعذر استخراج بنود الفاتورة من هذه الصورة. جرّب صورة أوضح.',
+        });
+      }
+
+      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+      const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
+      const items = rawItems
+        .filter((item): item is Record<string, unknown> =>
+          Boolean(item && typeof item === 'object')
+        )
+        .slice(0, 60)
+        .map((item) => {
+          const qty =
+            typeof item.qty === 'number' && Number.isFinite(item.qty) && item.qty > 0
+              ? Math.round(item.qty)
+              : 1;
+          const costPrice =
+            typeof item.costPrice === 'number' &&
+            Number.isFinite(item.costPrice) &&
+            item.costPrice >= 0
+              ? item.costPrice
+              : 0;
+          const sellPrice =
+            typeof item.sellPrice === 'number' &&
+            Number.isFinite(item.sellPrice) &&
+            item.sellPrice >= 0
+              ? item.sellPrice
+              : 0;
+          return {
+            name: typeof item.name === 'string' ? item.name.trim() : '',
+            genericName:
+              typeof item.genericName === 'string' ? item.genericName.trim() : '',
+            barcode: typeof item.barcode === 'string' ? item.barcode.trim() : '',
+            unit:
+              typeof item.unit === 'string' && item.unit.trim()
+                ? item.unit.trim()
+                : 'حبة',
+            qty,
+            costPrice,
+            sellPrice,
+            batchNumber:
+              typeof item.batchNumber === 'string' ? item.batchNumber.trim() : '',
+            expiryDate:
+              typeof item.expiryDate === 'string' &&
+              /^\d{4}-\d{2}-\d{2}$/.test(item.expiryDate.trim())
+                ? item.expiryDate.trim()
+                : '',
+          };
+        })
+        .filter((item) => item.name.length > 0);
+
+      const computedTotal = items.reduce(
+        (sum, item) => sum + item.qty * item.costPrice,
+        0
+      );
+      const totalAmount =
+        typeof parsed.totalAmount === 'number' &&
+        Number.isFinite(parsed.totalAmount) &&
+        parsed.totalAmount > 0
+          ? parsed.totalAmount
+          : computedTotal;
+      const paidAmount =
+        typeof parsed.paidAmount === 'number' &&
+        Number.isFinite(parsed.paidAmount) &&
+        parsed.paidAmount >= 0
+          ? Math.min(totalAmount, parsed.paidAmount)
+          : 0;
+
+      return res.json({
+        supplierName:
+          typeof parsed.supplierName === 'string' && parsed.supplierName.trim()
+            ? parsed.supplierName.trim()
+            : 'مورد غير محدد',
+        invoiceDate:
+          typeof parsed.invoiceDate === 'string' &&
+          /^\d{4}-\d{2}-\d{2}$/.test(parsed.invoiceDate.trim())
+            ? parsed.invoiceDate.trim()
+            : today,
+        totalAmount,
+        paidAmount,
+        items,
+      });
+    } catch (error) {
+      console.error('[scan-supplier-invoice] Error:', error);
+      const mapped = mapGeminiError(
+        error,
+        'تعذر قراءة فاتورة المورد من الصورة. تأكد من الإضاءة ووضوح الأرقام.'
+      );
+      return res.status(mapped.status).json({ error: mapped.error });
+    }
+  });
+
+  app.post('/api/scan-barcode', async (req, res) => {
+    try {
+      const body = req.body as { imageBase64?: unknown; mimeType?: unknown };
+      const rawBase64 =
+        typeof body?.imageBase64 === 'string' ? body.imageBase64.trim() : '';
+      const mimeType =
+        typeof body?.mimeType === 'string' ? body.mimeType.trim() : '';
+
+      if (!ALLOWED_MIME_TYPES.has(mimeType)) {
+        return res.status(400).json({
+          error: 'نوع الصورة غير مدعوم. استخدم JPG أو PNG أو WebP.',
+        });
+      }
+      if (!rawBase64 || rawBase64.length > MAX_BASE64_LENGTH) {
+        return res.status(400).json({
+          error: 'حجم الصورة غير صالح أو يتجاوز 6 ميجابايت.',
+        });
+      }
+      const cleanedBase64 = rawBase64.replace(
+        /^data:image\/[a-zA-Z+]+;base64,/,
+        ''
+      );
+      if (!/^[A-Za-z0-9+/=\r\n]+$/.test(cleanedBase64)) {
+        return res.status(400).json({
+          error: 'بيانات الصورة غير صالحة.',
+        });
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.status(503).json({
+          error:
+            'مفتاح Gemini API غير مهيأ على الخادم. يرجى التحقق من Settings > Secrets.',
+        });
+      }
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-4-hydrogen',
+        store: false,
+        system_instruction:
+          'اقرأ أرقام الباركود (EAN-13 / UPC / Code-128 / QR) الظاهرة في الصورة بدقة تامة دون أخطاء، واستخرج اسم المنتج والتصنيف والوحدة إذا كانت ظاهرة على الغلاف أو الملصق.',
+        input: [
+          {
+            type: 'image',
+            data: cleanedBase64,
+            mime_type: mimeType,
+          },
+          {
+            type: 'text',
+            text: 'استخرج رمز الباركود الرقمي واسم المنتج الظاهر إن وُجد.',
+          },
+        ],
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              barcode: {
+                type: 'string',
+                description: 'أرقام أو نص الباركود الظاهر بدقة (سلسلة فارغة إذا لم يوجد).',
+              },
+              productName: {
+                type: 'string',
+                description: 'اسم المنتج أو الدواء الظاهر على العبوة إن وُجد.',
+              },
+              unit: {
+                type: 'string',
+                description: 'الوحدة مثل: علبة، حبة، كرتون.',
+              },
+              estimatedCategory: {
+                type: 'string',
+                description: 'التصنيف المقترح بالعربية مثل: مواد غذائية، أدوية، إلكترونيات، عام.',
+              },
+            },
+            required: ['barcode'],
+          },
+        },
+      });
+
+      const rawText = (interaction.output_text ?? '').trim();
+      if (!rawText) {
+        return res.status(502).json({
+          error: 'لم يتم العثور على باركود واضح في الصورة.',
+        });
+      }
+
+      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+      return res.json({
+        barcode: typeof parsed.barcode === 'string' ? parsed.barcode.trim() : '',
+        productName:
+          typeof parsed.productName === 'string' ? parsed.productName.trim() : '',
+        unit: typeof parsed.unit === 'string' ? parsed.unit.trim() : 'حبة',
+        estimatedCategory:
+          typeof parsed.estimatedCategory === 'string'
+            ? parsed.estimatedCategory.trim()
+            : 'عام',
+      });
+    } catch (error) {
+      console.error('[scan-barcode] Error:', error);
+      const mapped = mapGeminiError(
+        error,
+        'تعذر قراءة الباركود من الصورة حالياً.'
+      );
+      return res.status(mapped.status).json({ error: mapped.error });
+    }
+  });
+
+  registerTeamSyncRoutes(app, import.meta.dirname);
 
   if (process.env.NODE_ENV !== 'production') {
     app.get(['/dev-sw.js', '/sw.js'], (_req, res) => {

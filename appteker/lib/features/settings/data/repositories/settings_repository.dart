@@ -10,6 +10,8 @@ class SettingsRepository {
   static const String _repeatIntervalHoursKey = 'repeat_interval_hours';
   static const String _notificationSoundKey = 'notification_sound';
   static const String _doctorNameKey = 'doctor_name';
+  static const String _clinicLogoBase64Key = 'clinic_logo_base64';
+  static const String _clinicStampBase64Key = 'clinic_stamp_base64';
   static const String _alarmHourKey = 'alarm_hour';
 
   /// Supported repeat intervals (in hours) for follow-up reminders.
@@ -25,6 +27,22 @@ class SettingsRepository {
 
   Future<void> setDoctorName(String name) async {
     await _prefs.setString(_doctorNameKey, name);
+  }
+
+  String getClinicLogoBase64() {
+    return _prefs.getString(_clinicLogoBase64Key) ?? '';
+  }
+
+  Future<void> setClinicLogoBase64(String base64) async {
+    await _prefs.setString(_clinicLogoBase64Key, base64);
+  }
+
+  String getClinicStampBase64() {
+    return _prefs.getString(_clinicStampBase64Key) ?? '';
+  }
+
+  Future<void> setClinicStampBase64(String base64) async {
+    await _prefs.setString(_clinicStampBase64Key, base64);
   }
 
   String getNotificationSound() {

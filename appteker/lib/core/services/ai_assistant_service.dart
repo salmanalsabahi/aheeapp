@@ -277,6 +277,297 @@ class AiAssistantService {
     });
     return AiDrugInteractionReport.fromJson(json);
   }
+
+  Future<String> transcribeAudio({
+    required Uint8List audioBytes,
+    required String mimeType,
+  }) async {
+    final json = await _postJson('/api/transcribe-audio', {
+      'audioBase64': base64Encode(audioBytes),
+      'mimeType': mimeType,
+    });
+    return (json['text'] as String?)?.trim() ?? '';
+  }
+
+  Future<AiUniversalCommand> parseUniversalCommand({
+    required String text,
+    required String activeWorkspaceId,
+  }) async {
+    final now = DateTime.now();
+    final todayIso =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final json = await _postJson('/api/universal-command', {
+      'text': text.trim(),
+      'activeWorkspace': activeWorkspaceId,
+      'todayIso': todayIso,
+    });
+    return AiUniversalCommand.fromJson(json);
+  }
+
+  Future<AiSupplierInvoiceResult> scanSupplierInvoice({
+    required Uint8List imageBytes,
+    required String mimeType,
+    String targetWorkspace = 'merchant',
+  }) async {
+    final json = await _postJson('/api/scan-supplier-invoice', {
+      'imageBase64': base64Encode(imageBytes),
+      'mimeType': mimeType,
+      'targetWorkspace': targetWorkspace,
+    });
+    return AiSupplierInvoiceResult.fromJson(json);
+  }
+
+  Future<AiBarcodeResult> scanBarcodeImage({
+    required Uint8List imageBytes,
+    required String mimeType,
+  }) async {
+    final json = await _postJson('/api/scan-barcode', {
+      'imageBase64': base64Encode(imageBytes),
+      'mimeType': mimeType,
+    });
+    return AiBarcodeResult.fromJson(json);
+  }
+}
+
+class AiUniversalCommand {
+  final String intent;
+  final String workspace;
+  final String summary;
+  final String title;
+  final String partyName;
+  final String phone;
+  final String productName;
+  final int qty;
+  final int bonusQty;
+  final double unitPrice;
+  final double totalAmount;
+  final double paidAmount;
+  final bool isCredit;
+  final String category;
+  final String dateIso;
+  final String time;
+  final int durationMinutes;
+  final String priority;
+  final String dosage;
+  final String notes;
+
+  const AiUniversalCommand({
+    required this.intent,
+    required this.workspace,
+    required this.summary,
+    this.title = '',
+    this.partyName = '',
+    this.phone = '',
+    this.productName = '',
+    this.qty = 1,
+    this.bonusQty = 0,
+    this.unitPrice = 0,
+    this.totalAmount = 0,
+    this.paidAmount = 0,
+    this.isCredit = false,
+    this.category = '',
+    this.dateIso = '',
+    this.time = '',
+    this.durationMinutes = 25,
+    this.priority = 'normal',
+    this.dosage = '',
+    this.notes = '',
+  });
+
+  AiUniversalCommand copyWith({
+    String? intent,
+    String? workspace,
+    String? summary,
+    String? title,
+    String? partyName,
+    String? phone,
+    String? productName,
+    int? qty,
+    int? bonusQty,
+    double? unitPrice,
+    double? totalAmount,
+    double? paidAmount,
+    bool? isCredit,
+    String? category,
+    String? dateIso,
+    String? time,
+    int? durationMinutes,
+    String? priority,
+    String? dosage,
+    String? notes,
+  }) {
+    return AiUniversalCommand(
+      intent: intent ?? this.intent,
+      workspace: workspace ?? this.workspace,
+      summary: summary ?? this.summary,
+      title: title ?? this.title,
+      partyName: partyName ?? this.partyName,
+      phone: phone ?? this.phone,
+      productName: productName ?? this.productName,
+      qty: qty ?? this.qty,
+      bonusQty: bonusQty ?? this.bonusQty,
+      unitPrice: unitPrice ?? this.unitPrice,
+      totalAmount: totalAmount ?? this.totalAmount,
+      paidAmount: paidAmount ?? this.paidAmount,
+      isCredit: isCredit ?? this.isCredit,
+      category: category ?? this.category,
+      dateIso: dateIso ?? this.dateIso,
+      time: time ?? this.time,
+      durationMinutes: durationMinutes ?? this.durationMinutes,
+      priority: priority ?? this.priority,
+      dosage: dosage ?? this.dosage,
+      notes: notes ?? this.notes,
+    );
+  }
+
+  factory AiUniversalCommand.fromJson(Map<String, dynamic> json) {
+    return AiUniversalCommand(
+      intent: (json['intent'] as String?)?.trim() ?? 'time_task',
+      workspace: (json['workspace'] as String?)?.trim() ?? 'timeManagement',
+      summary: (json['summary'] as String?)?.trim() ?? '',
+      title: (json['title'] as String?)?.trim() ?? '',
+      partyName: (json['partyName'] as String?)?.trim() ?? '',
+      phone: (json['phone'] as String?)?.trim() ?? '',
+      productName: (json['productName'] as String?)?.trim() ?? '',
+      qty: ((json['qty'] as num?)?.toInt() ?? 1).clamp(1, 999999),
+      bonusQty: ((json['bonusQty'] as num?)?.toInt() ?? 0).clamp(0, 999999),
+      unitPrice: (json['unitPrice'] as num?)?.toDouble() ?? 0,
+      totalAmount: (json['totalAmount'] as num?)?.toDouble() ?? 0,
+      paidAmount: (json['paidAmount'] as num?)?.toDouble() ?? 0,
+      isCredit: json['isCredit'] as bool? ?? false,
+      category: (json['category'] as String?)?.trim() ?? '',
+      dateIso: (json['dateIso'] as String?)?.trim() ?? '',
+      time: (json['time'] as String?)?.trim() ?? '',
+      durationMinutes:
+          ((json['durationMinutes'] as num?)?.toInt() ?? 25).clamp(1, 1440),
+      priority: (json['priority'] as String?)?.trim() ?? 'normal',
+      dosage: (json['dosage'] as String?)?.trim() ?? '',
+      notes: (json['notes'] as String?)?.trim() ?? '',
+    );
+  }
+}
+
+class AiSupplierInvoiceLine {
+  final String name;
+  final String genericName;
+  final String barcode;
+  final String unit;
+  final int qty;
+  final double costPrice;
+  final double sellPrice;
+  final String batchNumber;
+  final String expiryDate;
+
+  const AiSupplierInvoiceLine({
+    required this.name,
+    this.genericName = '',
+    this.barcode = '',
+    this.unit = 'حبة',
+    required this.qty,
+    required this.costPrice,
+    this.sellPrice = 0,
+    this.batchNumber = '',
+    this.expiryDate = '',
+  });
+
+  AiSupplierInvoiceLine copyWith({
+    String? name,
+    String? genericName,
+    String? barcode,
+    String? unit,
+    int? qty,
+    double? costPrice,
+    double? sellPrice,
+    String? batchNumber,
+    String? expiryDate,
+  }) {
+    return AiSupplierInvoiceLine(
+      name: name ?? this.name,
+      genericName: genericName ?? this.genericName,
+      barcode: barcode ?? this.barcode,
+      unit: unit ?? this.unit,
+      qty: qty ?? this.qty,
+      costPrice: costPrice ?? this.costPrice,
+      sellPrice: sellPrice ?? this.sellPrice,
+      batchNumber: batchNumber ?? this.batchNumber,
+      expiryDate: expiryDate ?? this.expiryDate,
+    );
+  }
+
+  factory AiSupplierInvoiceLine.fromJson(Map<String, dynamic> json) {
+    return AiSupplierInvoiceLine(
+      name: (json['name'] as String?)?.trim() ?? '',
+      genericName: (json['genericName'] as String?)?.trim() ?? '',
+      barcode: (json['barcode'] as String?)?.trim() ?? '',
+      unit: ((json['unit'] as String?)?.trim().isNotEmpty == true)
+          ? (json['unit'] as String).trim()
+          : 'حبة',
+      qty: ((json['qty'] as num?)?.toInt() ?? 1).clamp(1, 999999),
+      costPrice: (json['costPrice'] as num?)?.toDouble() ?? 0,
+      sellPrice: (json['sellPrice'] as num?)?.toDouble() ?? 0,
+      batchNumber: (json['batchNumber'] as String?)?.trim() ?? '',
+      expiryDate: (json['expiryDate'] as String?)?.trim() ?? '',
+    );
+  }
+}
+
+class AiSupplierInvoiceResult {
+  final String supplierName;
+  final String invoiceDate;
+  final double totalAmount;
+  final double paidAmount;
+  final List<AiSupplierInvoiceLine> items;
+
+  const AiSupplierInvoiceResult({
+    required this.supplierName,
+    required this.invoiceDate,
+    required this.totalAmount,
+    required this.paidAmount,
+    required this.items,
+  });
+
+  factory AiSupplierInvoiceResult.fromJson(Map<String, dynamic> json) {
+    final rawItems = (json['items'] as List?) ?? const [];
+    return AiSupplierInvoiceResult(
+      supplierName: (json['supplierName'] as String?)?.trim() ?? 'مورد غير محدد',
+      invoiceDate: (json['invoiceDate'] as String?)?.trim() ?? '',
+      totalAmount: (json['totalAmount'] as num?)?.toDouble() ?? 0,
+      paidAmount: (json['paidAmount'] as num?)?.toDouble() ?? 0,
+      items: rawItems
+          .whereType<Map>()
+          .map((e) => AiSupplierInvoiceLine.fromJson(Map<String, dynamic>.from(e)))
+          .where((item) => item.name.isNotEmpty)
+          .toList(),
+    );
+  }
+}
+
+class AiBarcodeResult {
+  final String barcode;
+  final String productName;
+  final String unit;
+  final String estimatedCategory;
+
+  const AiBarcodeResult({
+    required this.barcode,
+    this.productName = '',
+    this.unit = 'حبة',
+    this.estimatedCategory = 'عام',
+  });
+
+  factory AiBarcodeResult.fromJson(Map<String, dynamic> json) {
+    return AiBarcodeResult(
+      barcode: (json['barcode'] as String?)?.trim() ?? '',
+      productName: (json['productName'] as String?)?.trim() ?? '',
+      unit: ((json['unit'] as String?)?.trim().isNotEmpty == true)
+          ? (json['unit'] as String).trim()
+          : 'حبة',
+      estimatedCategory:
+          ((json['estimatedCategory'] as String?)?.trim().isNotEmpty == true)
+              ? (json['estimatedCategory'] as String).trim()
+              : 'عام',
+    );
+  }
 }
 
 class AiDrugInteractionAlert {

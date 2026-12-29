@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aheeapp/core/providers/database_provider.dart';
+import 'package:aheeapp/core/providers/team_sync_provider.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import 'package:aheeapp/features/pharmacist/data/repositories/pharmacist_repository.dart';
 import 'package:aheeapp/features/pharmacist/domain/entities/pharmacy_models.dart';
@@ -65,6 +68,7 @@ class PharmacistWorkspaceNotifier
     if (userId == null) return;
     await ref.read(pharmacistRepositoryProvider).upsertDrug(userId, item);
     await _reload(userId);
+    unawaited(ref.read(teamSyncProvider.notifier).publishPharmacyDrug(item));
   }
 
   Future<void> adjustStock(String drugId, int delta) async {
@@ -74,6 +78,12 @@ class PharmacistWorkspaceNotifier
         .read(pharmacistRepositoryProvider)
         .adjustDrugStock(userId, drugId, delta);
     await _reload(userId);
+    final updated =
+        state.asData?.value.drugs.where((d) => d.id == drugId).firstOrNull;
+    if (updated != null) {
+      unawaited(
+          ref.read(teamSyncProvider.notifier).publishPharmacyDrug(updated));
+    }
   }
 
   Future<void> deleteDrug(String drugId) async {
@@ -118,6 +128,7 @@ class PharmacistWorkspaceNotifier
           deductFromWarehouse: deductFromWarehouse,
         );
     await _reload(userId);
+    unawaited(ref.read(teamSyncProvider.notifier).publishRepDrop(drop));
   }
 
   Future<void> upsertRepDrop(RepStockDrop drop) async {
@@ -125,6 +136,7 @@ class PharmacistWorkspaceNotifier
     if (userId == null) return;
     await ref.read(pharmacistRepositoryProvider).upsertRepDrop(userId, drop);
     await _reload(userId);
+    unawaited(ref.read(teamSyncProvider.notifier).publishRepDrop(drop));
   }
 
   Future<void> adjustRepSold(RepStockDrop drop, int delta) async {

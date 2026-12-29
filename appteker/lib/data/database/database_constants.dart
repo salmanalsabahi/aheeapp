@@ -1,5 +1,5 @@
 class DatabaseConstants {
-  static const int schemaVersion = 8;
+  static const int schemaVersion = 9;
   static const String databaseName = 'aheeapp.db';
 
   // Tables
@@ -105,6 +105,7 @@ class DatabaseConstants {
 
   // Merchant Columns
   static const String colUnit = 'unit';
+  static const String colBarcode = 'barcode';
   static const String colCostPrice = 'cost_price';
   static const String colSellPrice = 'sell_price';
   static const String colWholesalePrice = 'wholesale_price';

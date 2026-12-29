@@ -5,16 +5,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:aheeapp/core/localization/app_strings.dart';
+import 'package:aheeapp/core/services/app_lock_service.dart';
+import 'package:aheeapp/core/services/currency_converter.dart';
+import 'package:aheeapp/core/services/ecosystem_bridge_service.dart';
+import 'package:aheeapp/core/services/team_sync_service.dart';
+import 'package:aheeapp/core/widgets/inventory_forecast_sheet.dart';
 import 'package:aheeapp/core/workspaces/workspace_provider.dart';
 import 'package:aheeapp/core/workspaces/workspace_registry.dart';
 import 'package:aheeapp/data/database/app_database.dart';
 import 'package:aheeapp/data/database/database_constants.dart';
+import 'package:aheeapp/features/treatments/domain/entities/treatment.dart';
+import 'package:aheeapp/features/wathaiqi/data/rx_share_codec.dart';
 import 'package:aheeapp/features/auth/domain/entities/app_user.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import 'package:aheeapp/features/merchant/data/repositories/merchant_repository.dart';
 import 'package:aheeapp/features/merchant/domain/entities/merchant_models.dart';
+import 'package:aheeapp/features/merchant/presentation/providers/merchant_provider.dart';
+import 'package:aheeapp/features/merchant/presentation/providers/merchant_settings_provider.dart';
 import 'package:aheeapp/features/pharmacist/data/repositories/pharmacist_repository.dart';
 import 'package:aheeapp/features/pharmacist/domain/entities/pharmacy_models.dart';
+import 'package:aheeapp/features/pharmacist/presentation/providers/pharmacist_provider.dart';
+import 'package:aheeapp/features/pharmacist/presentation/providers/pharmacist_settings_provider.dart';
 import 'package:aheeapp/features/settings/presentation/providers/settings_provider.dart';
 import 'package:aheeapp/features/time_management/data/repositories/time_management_repository.dart';
 import 'package:aheeapp/features/time_management/domain/entities/time_management_models.dart';
@@ -67,6 +79,7 @@ Future<Database> _openInMemoryV4Db() async {
             ${DatabaseConstants.colUserId} TEXT NOT NULL,
             ${DatabaseConstants.colTradeName} TEXT NOT NULL,
             ${DatabaseConstants.colGenericName} TEXT NOT NULL DEFAULT '',
+            ${DatabaseConstants.colBarcode} TEXT NOT NULL DEFAULT '',
             ${DatabaseConstants.colBatchNumber} TEXT NOT NULL DEFAULT '',
             ${DatabaseConstants.colStockCount} INTEGER NOT NULL DEFAULT 0,
             ${DatabaseConstants.colMinStockAlert} INTEGER NOT NULL DEFAULT 5,
@@ -149,6 +162,7 @@ Future<Database> _openInMemoryV4Db() async {
             ${DatabaseConstants.colName} TEXT NOT NULL,
             ${DatabaseConstants.colCategory} TEXT NOT NULL DEFAULT 'عام',
             ${DatabaseConstants.colUnit} TEXT NOT NULL DEFAULT 'حبة',
+            ${DatabaseConstants.colBarcode} TEXT NOT NULL DEFAULT '',
             ${DatabaseConstants.colCostPrice} REAL NOT NULL DEFAULT 0,
             ${DatabaseConstants.colSellPrice} REAL NOT NULL DEFAULT 0,
             ${DatabaseConstants.colWholesalePrice} REAL NOT NULL DEFAULT 0,
@@ -249,6 +263,7 @@ void main() {
             'id': 'd1',
             'tradeName': 'Panadol Extra',
             'genericName': 'Paracetamol',
+            'barcode': '6291100123456',
             'batchNumber': 'B1',
             'stockCount': 10,
             'minStockAlert': 3,
@@ -268,6 +283,7 @@ void main() {
     final drugs = await repo.getDrugs('u1');
     expect(drugs.length, 1);
     expect(drugs.single.stockCount, 10);
+    expect(drugs.single.barcode, '6291100123456');
 
     await repo.recordDispense(
       'u1',
@@ -407,6 +423,7 @@ void main() {
       MerchantProduct(
         id: 'prod1',
         name: 'أرز بسمتي 10 كجم',
+        barcode: '6281000998877',
         costPrice: 5000,
         sellPrice: 6500,
         stockQty: 12,
@@ -456,6 +473,7 @@ void main() {
 
     final products = await repo.getProducts('u1');
     expect(products.single.stockQty, 9);
+    expect(products.single.barcode, '6281000998877');
     final partiesAfterSale = await repo.getParties('u1');
     expect(partiesAfterSale.single.balance, 10000);
 
@@ -474,6 +492,227 @@ void main() {
       ),
     );
     expect((await repo.getExpenses('u1')).single.amount, 2000);
+
+    await db.close();
+  });
+
+  test('Inventory forecast computes stockout days, reorder qty, and dead stock', () {
+    final now = DateTime.now();
+    final merchantData = MerchantWorkspaceData(
+      products: [
+        MerchantProduct(
+          id: 'p_fast',
+          name: 'سكر 5 كجم',
+          costPrice: 1000,
+          sellPrice: 1300,
+          stockQty: 4,
+          minStockAlert: 5,
+          createdAt: now.subtract(const Duration(days: 30)),
+          updatedAt: now,
+        ),
+        MerchantProduct(
+          id: 'p_dead',
+          name: 'منتج راكد',
+          costPrice: 2000,
+          sellPrice: 2500,
+          stockQty: 10,
+          minStockAlert: 2,
+          createdAt: now.subtract(const Duration(days: 20)),
+          updatedAt: now,
+        ),
+      ],
+      parties: const [],
+      invoices: [
+        MerchantInvoice(
+          id: 'inv_fast',
+          invoiceType: MerchantInvoiceType.sale,
+          paymentType: MerchantPaymentType.cash,
+          partyName: 'عميل نقدي',
+          items: const [
+            MerchantInvoiceLine(
+              productId: 'p_fast',
+              productName: 'سكر 5 كجم',
+              qty: 30,
+              unitPrice: 1300,
+              costPrice: 1000,
+            ),
+          ],
+          totalAmount: 39000,
+          totalCost: 30000,
+          paidAmount: 39000,
+          remainingAmount: 0,
+          profitAmount: 9000,
+          createdAt: now.subtract(const Duration(days: 2)),
+        ),
+      ],
+      expenses: const [],
+    );
+
+    final forecast = computeMerchantForecast(merchantData);
+    expect(forecast.length, 2);
+    expect(forecast.first.name, 'سكر 5 كجم');
+    expect(forecast.first.daysUntilStockout, 4);
+    expect(forecast.first.suggestedOrderQty, 10); // 14 - 4
+    expect(forecast.last.isDeadStock, isTrue);
+    expect(forecast.last.tiedCapital, 20000);
+
+    final pharmData = PharmacistWorkspaceData(
+      drugs: [
+        PharmacyDrugItem(
+          id: 'd_fast',
+          tradeName: 'Augmentin 1g',
+          stockCount: 5,
+          minStockAlert: 4,
+          expiryDate: now.add(const Duration(days: 180)),
+        ),
+      ],
+      dispenses: [
+        DispenseRecord(
+          id: 'disp_1',
+          patientName: 'مريض',
+          drugName: 'Augmentin 1g',
+          dosageInstruction: 'قرص كل 12 ساعة',
+          durationDays: 7,
+          dispensedAt: now.subtract(const Duration(days: 1)),
+        ),
+      ],
+    );
+    final pharmForecast = computePharmacistForecast(pharmData);
+    expect(pharmForecast.single.soldLast30Days, 1);
+    expect(pharmForecast.single.isDeadStock, isFalse);
+  });
+
+  test('Merchant and Pharmacist settings preserve custom brand logo and stamp base64', () {
+    const sampleLogo = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
+    const sampleStamp = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAAC';
+    const merchant = MerchantSettings(
+      storeLogoBase64: sampleLogo,
+      storeStampBase64: sampleStamp,
+    );
+    final merchantDecoded = MerchantSettings.fromJson(merchant.toJson());
+    expect(merchantDecoded.storeLogoBase64, sampleLogo);
+    expect(merchantDecoded.storeStampBase64, sampleStamp);
+
+    const pharm = PharmacistSettings(
+      entityLogoBase64: sampleLogo,
+      entityStampBase64: sampleStamp,
+    );
+    final pharmDecoded = PharmacistSettings.fromJson(pharm.toJson());
+    expect(pharmDecoded.entityLogoBase64, sampleLogo);
+    expect(pharmDecoded.entityStampBase64, sampleStamp);
+  });
+
+  test('TeamRole RBAC capabilities, RxShareCodec phone/barcode, Currency conversion, and AppStrings work accurately', () {
+    expect(TeamRole.owner.canViewProfits, isTrue);
+    expect(TeamRole.owner.canAccessSettings, isTrue);
+    expect(TeamRole.cashier.canViewProfits, isFalse);
+    expect(TeamRole.cashier.canAccessSettings, isFalse);
+    expect(TeamRole.rep.canAccessSettings, isFalse);
+    expect(TeamRole.secretary.canAccessSettings, isFalse);
+
+    final encoded = RxShareCodec.encode(
+      title: 'Amoxicillin 500mg',
+      dosage: 'كبسولة كل 8 ساعات',
+      durationDays: 7,
+      reminderTime: '08:30',
+      sourceLabel: 'صيدلية الأمل',
+      sourcePhone: '+967771234567',
+      barcode: '6291100998811',
+    );
+    final parsed = RxShareCodec.tryParseFromText('رسالة\n$encoded');
+    expect(parsed, isNotNull);
+    expect(parsed!.title, 'Amoxicillin 500mg');
+    expect(parsed.sourcePhone, '+967771234567');
+    expect(parsed.barcode, '6291100998811');
+    expect(parsed.durationDays, 7);
+
+    final usdToSar = CurrencyRateService.convertAmount(
+      amount: 100,
+      fromCode: 'USD',
+      toCode: 'SAR',
+      usdRates: defaultUsdRates,
+    );
+    expect(usdToSar, closeTo(375.0, 0.01));
+
+    expect(AppStrings.tr(AppLanguage.en, 'today_sales'), 'Today Sales');
+    expect(AppStrings.tr(AppLanguage.fr, 'team_sync'), 'Équipe & Synchro');
+    expect(AppStrings.tr(AppLanguage.ar, 'digital_stamp'), 'الختم الرقمي');
+  });
+
+  test('AppLockService supports independent per-workspace PINs and fallback verification', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final lock = AppLockService(prefs);
+
+    await lock.setPin('1234');
+    await lock.setWorkspaceLockEnabled('merchant', true);
+    await lock.setWorkspacePin('merchant', '5678');
+
+    expect(lock.isWorkspaceLockEnabled('merchant'), isTrue);
+    expect(lock.isWorkspacePinSet('merchant'), isTrue);
+    expect(lock.verifyWorkspacePin('merchant', '5678'), isTrue);
+    expect(lock.verifyWorkspacePin('merchant', '1234'), isFalse);
+
+    await lock.clearWorkspaceLock('merchant');
+    expect(lock.isWorkspaceLockEnabled('merchant'), isFalse);
+  });
+
+  test('EcosystemBridgeService creates and completes Time Management tasks from debt due dates and treatments', () async {
+    final db = await _openInMemoryV4Db();
+    final timeRepo = TimeManagementRepository(_InMemoryAppDatabase(db));
+    final now = DateTime.now();
+
+    final partyDue = MerchantParty(
+      id: 'party_1',
+      name: 'سوبرماركت السلام',
+      partyType: MerchantPartyType.customer,
+      balance: 25000,
+      dueDate: now.add(const Duration(days: 2)),
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final debtChanged = await EcosystemBridgeService.syncDebtTasks(
+      userId: 'u1',
+      parties: [partyDue],
+      timeRepo: timeRepo,
+      currencySymbol: 'ر.ي',
+    );
+    expect(debtChanged, 1);
+
+    final activeTreatment = Treatment(
+      id: 'tr_1',
+      patientId: 'pt_1',
+      patientName: 'علي حسن',
+      name: 'علاج السكري',
+      startDate: now.subtract(const Duration(days: 5)),
+      durationDays: 6,
+      status: TreatmentStatus.expiringSoon,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final rxChanged = await EcosystemBridgeService.syncPatientFollowUpTasks(
+      userId: 'u1',
+      treatments: [activeTreatment],
+      timeRepo: timeRepo,
+    );
+    expect(rxChanged, 1);
+
+    final tasks = await timeRepo.getTasks('u1');
+    expect(tasks.any((t) => t.id == 'eco_debt_party_1' && !t.isDone), isTrue);
+    expect(tasks.any((t) => t.id == 'eco_rx_tr_1' && !t.isDone), isTrue);
+
+    // Settling the debt auto-completes the Time Management task
+    await EcosystemBridgeService.syncDebtTasks(
+      userId: 'u1',
+      parties: [partyDue.copyWith(balance: 0)],
+      timeRepo: timeRepo,
+      currencySymbol: 'ر.ي',
+    );
+    final afterSettle = await timeRepo.getTasks('u1');
+    expect(
+      afterSettle.firstWhere((t) => t.id == 'eco_debt_party_1').isDone,
+      isTrue,
+    );
 
     await db.close();
   });

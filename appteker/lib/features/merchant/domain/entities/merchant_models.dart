@@ -73,6 +73,7 @@ class MerchantProduct {
   final String name;
   final String category;
   final String unit;
+  final String barcode;
   final double costPrice;
   final double sellPrice;
   final double wholesalePrice;
@@ -88,6 +89,7 @@ class MerchantProduct {
     required this.name,
     this.category = 'عام',
     this.unit = 'حبة',
+    this.barcode = '',
     this.costPrice = 0,
     this.sellPrice = 0,
     this.wholesalePrice = 0,
@@ -109,6 +111,7 @@ class MerchantProduct {
     String? name,
     String? category,
     String? unit,
+    String? barcode,
     double? costPrice,
     double? sellPrice,
     double? wholesalePrice,
@@ -123,6 +126,7 @@ class MerchantProduct {
       name: name ?? this.name,
       category: category ?? this.category,
       unit: unit ?? this.unit,
+      barcode: barcode ?? this.barcode,
       costPrice: costPrice ?? this.costPrice,
       sellPrice: sellPrice ?? this.sellPrice,
       wholesalePrice: wholesalePrice ?? this.wholesalePrice,
@@ -140,6 +144,7 @@ class MerchantProduct {
         'name': name,
         'category': category,
         'unit': unit,
+        'barcode': barcode,
         'costPrice': costPrice,
         'sellPrice': sellPrice,
         'wholesalePrice': wholesalePrice,
@@ -158,6 +163,7 @@ class MerchantProduct {
       name: json['name'] as String? ?? '',
       category: json['category'] as String? ?? 'عام',
       unit: json['unit'] as String? ?? 'حبة',
+      barcode: json['barcode'] as String? ?? '',
       costPrice: (json['costPrice'] as num?)?.toDouble() ?? 0,
       sellPrice: (json['sellPrice'] as num?)?.toDouble() ?? 0,
       wholesalePrice: (json['wholesalePrice'] as num?)?.toDouble() ?? 0,

@@ -6,6 +6,8 @@ class RxSharePayload {
   final int durationDays;
   final String reminderTime;
   final String sourceLabel;
+  final String sourcePhone;
+  final String barcode;
 
   const RxSharePayload({
     required this.title,
@@ -13,6 +15,8 @@ class RxSharePayload {
     required this.durationDays,
     required this.reminderTime,
     required this.sourceLabel,
+    this.sourcePhone = '',
+    this.barcode = '',
   });
 }
 
@@ -26,6 +30,8 @@ class RxShareCodec {
     required int durationDays,
     String reminderTime = '09:00',
     String sourceLabel = 'العيادة',
+    String sourcePhone = '',
+    String barcode = '',
   }) {
     final map = <String, dynamic>{
       't': title.trim(),
@@ -33,6 +39,8 @@ class RxShareCodec {
       'n': durationDays.clamp(1, 3650),
       'tm': reminderTime.trim().isEmpty ? '09:00' : reminderTime.trim(),
       's': sourceLabel.trim().isEmpty ? 'العيادة' : sourceLabel.trim(),
+      if (sourcePhone.trim().isNotEmpty) 'ph': sourcePhone.trim(),
+      if (barcode.trim().isNotEmpty) 'bc': barcode.trim(),
     };
     final encoded = base64UrlEncode(utf8.encode(jsonEncode(map)));
     return '$prefix$encoded';
@@ -45,6 +53,8 @@ class RxShareCodec {
     required int durationDays,
     String reminderTime = '09:00',
     String sourceLabel = 'العيادة',
+    String sourcePhone = '',
+    String barcode = '',
   }) {
     final code = encode(
       title: drugTitle,
@@ -52,13 +62,15 @@ class RxShareCodec {
       durationDays: durationDays,
       reminderTime: reminderTime,
       sourceLabel: sourceLabel,
+      sourcePhone: sourcePhone,
+      barcode: barcode,
     );
     return 'خطة الجرعة الدوائية — $sourceLabel (تطبيق مُنظّم)\n'
         'المريض: $patientName\n'
         'الدواء: $drugTitle\n'
         'الجرعة: $dosage\n'
         'المدة: $durationDays أيام\n\n'
-        'لإضافة تنبيه يومي تلقائي في تطبيق مُنظّم (مساحة وثائقي)، انسخ هذه الرسالة واختر «استيراد وصفة»:\n'
+        'لإضافة تنبيه يومي وتذكير إعادة الشراء قبل نفاد الدواء في تطبيق مُنظّم (مساحة وثائقي)، انسخ هذه الرسالة واختر «استيراد وصفة»:\n'
         '$code';
   }
 
@@ -84,6 +96,8 @@ class RxShareCodec {
           ? timeRaw
           : '09:00';
       final source = (raw['s'] as String?)?.trim() ?? 'العيادة';
+      final phone = (raw['ph'] as String?)?.trim() ?? '';
+      final barcode = (raw['bc'] as String?)?.trim() ?? '';
 
       return RxSharePayload(
         title: title,
@@ -91,6 +105,8 @@ class RxShareCodec {
         durationDays: duration,
         reminderTime: validTime,
         sourceLabel: source,
+        sourcePhone: phone,
+        barcode: barcode,
       );
     } catch (_) {
       return null;

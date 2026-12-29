@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:aheeapp/core/providers/team_sync_provider.dart';
 import 'package:aheeapp/features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'package:aheeapp/features/patients/presentation/screens/patients_screen.dart';
 import 'package:aheeapp/features/notifications/presentation/screens/notifications_screen.dart';
@@ -20,16 +21,41 @@ final mainLayoutTabProvider =
 class MainLayoutScreen extends ConsumerWidget {
   const MainLayoutScreen({super.key});
 
-  static const List<Widget> _screens = [
-    DashboardScreen(),
-    PatientsScreen(),
-    NotificationsScreen(),
-    SettingsScreen(),
-  ];
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final currentIndex = ref.watch(mainLayoutTabProvider);
+    final isSecretary = ref.watch(teamSyncProvider).isSecretary;
+    final screens = <Widget>[
+      const DashboardScreen(),
+      const PatientsScreen(),
+      const NotificationsScreen(),
+      if (!isSecretary) const SettingsScreen(),
+    ];
+    final items = <BottomNavigationBarItem>[
+      const BottomNavigationBarItem(
+        icon: Icon(Icons.dashboard_outlined),
+        activeIcon: Icon(Icons.dashboard),
+        label: 'الرئيسية',
+      ),
+      const BottomNavigationBarItem(
+        icon: Icon(Icons.people_outline),
+        activeIcon: Icon(Icons.people),
+        label: 'المرضى',
+      ),
+      const BottomNavigationBarItem(
+        icon: Icon(Icons.notifications_none_outlined),
+        activeIcon: Icon(Icons.notifications),
+        label: 'التنبيهات',
+      ),
+      if (!isSecretary)
+        const BottomNavigationBarItem(
+          icon: Icon(Icons.settings_outlined),
+          activeIcon: Icon(Icons.settings),
+          label: 'الإعدادات',
+        ),
+    ];
+
+    final rawIndex = ref.watch(mainLayoutTabProvider);
+    final currentIndex = rawIndex.clamp(0, screens.length - 1);
 
     return PopScope(
       canPop: false,
@@ -46,7 +72,7 @@ class MainLayoutScreen extends ConsumerWidget {
       child: Scaffold(
         body: IndexedStack(
           index: currentIndex,
-          children: _screens,
+          children: screens,
         ),
         bottomNavigationBar: BottomNavigationBar(
           currentIndex: currentIndex,
@@ -56,28 +82,7 @@ class MainLayoutScreen extends ConsumerWidget {
           type: BottomNavigationBarType.fixed,
           selectedItemColor: AppColors.primary,
           unselectedItemColor: AppColors.textSecondary,
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.dashboard_outlined),
-              activeIcon: Icon(Icons.dashboard),
-              label: 'الرئيسية',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.people_outline),
-              activeIcon: Icon(Icons.people),
-              label: 'المرضى',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.notifications_none_outlined),
-              activeIcon: Icon(Icons.notifications),
-              label: 'التنبيهات',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.settings_outlined),
-              activeIcon: Icon(Icons.settings),
-              label: 'الإعدادات',
-            ),
-          ],
+          items: items,
         ),
       ),
     );

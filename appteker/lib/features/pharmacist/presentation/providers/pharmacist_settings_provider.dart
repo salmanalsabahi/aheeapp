@@ -50,12 +50,15 @@ const List<PharmacistCurrencyOption> pharmacistCurrencies = [
   PharmacistCurrencyOption(code: 'USD', symbol: '\$', label: 'دولار أمريكي (\$)'),
   PharmacistCurrencyOption(code: 'AED', symbol: 'د.إ', label: 'درهم إماراتي (د.إ)'),
   PharmacistCurrencyOption(code: 'EGP', symbol: 'ج.م', label: 'جنيه مصري (ج.م)'),
+  PharmacistCurrencyOption(code: 'EUR', symbol: '€', label: 'يورو (€)'),
 ];
 
 class PharmacistSettings {
   final PharmacistRoleMode roleMode;
   final String entityName;
   final String contactPhone;
+  final String entityLogoBase64;
+  final String entityStampBase64;
   final String currency;
   final int expiryAlertDays;
   final int defaultMinStockAlert;
@@ -69,6 +72,8 @@ class PharmacistSettings {
     this.roleMode = PharmacistRoleMode.both,
     this.entityName = 'صيدلية ومكتب توزيع مُنظّم',
     this.contactPhone = '',
+    this.entityLogoBase64 = '',
+    this.entityStampBase64 = '',
     this.currency = 'YER',
     this.expiryAlertDays = 30,
     this.defaultMinStockAlert = 5,
@@ -90,6 +95,8 @@ class PharmacistSettings {
     PharmacistRoleMode? roleMode,
     String? entityName,
     String? contactPhone,
+    String? entityLogoBase64,
+    String? entityStampBase64,
     String? currency,
     int? expiryAlertDays,
     int? defaultMinStockAlert,
@@ -103,6 +110,8 @@ class PharmacistSettings {
       roleMode: roleMode ?? this.roleMode,
       entityName: entityName ?? this.entityName,
       contactPhone: contactPhone ?? this.contactPhone,
+      entityLogoBase64: entityLogoBase64 ?? this.entityLogoBase64,
+      entityStampBase64: entityStampBase64 ?? this.entityStampBase64,
       currency: currency ?? this.currency,
       expiryAlertDays: expiryAlertDays ?? this.expiryAlertDays,
       defaultMinStockAlert: defaultMinStockAlert ?? this.defaultMinStockAlert,
@@ -118,6 +127,8 @@ class PharmacistSettings {
         'roleMode': roleMode.id,
         'entityName': entityName,
         'contactPhone': contactPhone,
+        'entityLogoBase64': entityLogoBase64,
+        'entityStampBase64': entityStampBase64,
         'currency': currency,
         'expiryAlertDays': expiryAlertDays,
         'defaultMinStockAlert': defaultMinStockAlert,
@@ -136,6 +147,8 @@ class PharmacistSettings {
               ? (json['entityName'] as String).trim()
               : 'صيدلية ومكتب توزيع مُنظّم',
       contactPhone: json['contactPhone'] as String? ?? '',
+      entityLogoBase64: json['entityLogoBase64'] as String? ?? '',
+      entityStampBase64: json['entityStampBase64'] as String? ?? '',
       currency: json['currency'] as String? ?? 'YER',
       expiryAlertDays: (json['expiryAlertDays'] as num?)?.toInt() ?? 30,
       defaultMinStockAlert:
@@ -194,10 +207,17 @@ class PharmacistSettingsNotifier extends Notifier<PharmacistSettings> {
   Future<void> setRoleMode(PharmacistRoleMode mode) =>
       _save(state.copyWith(roleMode: mode));
 
-  Future<void> setEntityInfo({String? entityName, String? contactPhone}) =>
+  Future<void> setEntityInfo({
+    String? entityName,
+    String? contactPhone,
+    String? entityLogoBase64,
+    String? entityStampBase64,
+  }) =>
       _save(state.copyWith(
         entityName: entityName?.trim(),
         contactPhone: contactPhone?.trim(),
+        entityLogoBase64: entityLogoBase64,
+        entityStampBase64: entityStampBase64,
       ));
 
   Future<void> setCurrency(String currency) =>

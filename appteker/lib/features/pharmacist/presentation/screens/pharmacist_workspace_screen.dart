@@ -1,11 +1,17 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:aheeapp/core/providers/service_providers.dart';
+import 'package:aheeapp/core/providers/team_sync_provider.dart';
+import 'package:aheeapp/core/services/ai_assistant_service.dart';
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/widgets/drug_interaction_sheet.dart';
 import 'package:aheeapp/core/widgets/exit_confirmation_dialog.dart';
+import 'package:aheeapp/core/widgets/inventory_forecast_sheet.dart';
+import 'package:aheeapp/core/widgets/supplier_invoice_scanner_sheet.dart';
 import 'package:aheeapp/features/pharmacist/domain/entities/pharmacy_models.dart';
 import 'package:aheeapp/features/pharmacist/presentation/providers/pharmacist_provider.dart';
 import 'package:aheeapp/features/pharmacist/presentation/providers/pharmacist_settings_provider.dart';
@@ -72,14 +78,61 @@ class _PharmacistWorkspaceScreenState
     return value.toStringAsFixed(2);
   }
 
+  Future<AiBarcodeResult?> _pickAndScanBarcode() async {
+    try {
+      final files = await FilePicker.pickFiles(type: FileType.image);
+      if (files.isEmpty) return null;
+      final picked = files.first;
+      final bytes = await picked.readAsBytes();
+      if (bytes.lengthInBytes > 6 * 1024 * 1024) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('حجم الصورة يتجاوز 6 ميجابايت.')),
+          );
+        }
+        return null;
+      }
+      final ext = picked.name.contains('.')
+          ? picked.name.split('.').last.toLowerCase()
+          : 'jpg';
+      final mime = ext == 'png'
+          ? 'image/png'
+          : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('جاري قراءة باركود الدواء بالذكاء الاصطناعي...'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+      return await ref
+          .read(aiAssistantServiceProvider)
+          .scanBarcodeImage(imageBytes: bytes, mimeType: mime);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e')),
+        );
+      }
+      return null;
+    }
+  }
+
   Future<void> _showDrugDialog({
     PharmacyDrugItem? existing,
+    String initialBarcode = '',
     required int defaultMinStockAlert,
   }) async {
     final tradeCtrl = TextEditingController(text: existing?.tradeName ?? '');
     final genericCtrl =
         TextEditingController(text: existing?.genericName ?? '');
     final batchCtrl = TextEditingController(text: existing?.batchNumber ?? '');
+    final barcodeCtrl = TextEditingController(
+      text: existing?.barcode.isNotEmpty == true
+          ? existing!.barcode
+          : initialBarcode,
+    );
     final stockCtrl =
         TextEditingController(text: '${existing?.stockCount ?? 20}');
     final minCtrl = TextEditingController(
@@ -117,6 +170,35 @@ class _PharmacistWorkspaceScreenState
                       controller: genericCtrl,
                       decoration: InputDecoration(
                         labelText: 'الاسم العلمي / المادة الفعالة',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: barcodeCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'الباركود (قارئ أو كاميرا AI)',
+                        prefixIcon: const Icon(Icons.qr_code_2_rounded),
+                        suffixIcon: IconButton(
+                          tooltip: 'مسح باركود الدواء (AI)',
+                          icon: const Icon(Icons.camera_alt_outlined,
+                              color: _pharmacyAccent),
+                          onPressed: () async {
+                            final res = await _pickAndScanBarcode();
+                            if (res == null) return;
+                            setDialogState(() {
+                              if (res.barcode.isNotEmpty) {
+                                barcodeCtrl.text = res.barcode;
+                              }
+                              if (tradeCtrl.text.trim().isEmpty &&
+                                  res.productName.isNotEmpty) {
+                                tradeCtrl.text = res.productName;
+                              }
+                            });
+                          },
+                        ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
                         ),
@@ -233,6 +315,7 @@ class _PharmacistWorkspaceScreenState
         expiryDate: expiry,
         requiresPrescription: requiresRx,
         supplier: supplierCtrl.text.trim(),
+        barcode: barcodeCtrl.text.trim(),
       );
       await ref.read(pharmacistWorkspaceProvider.notifier).upsertDrug(item);
     }
@@ -240,6 +323,7 @@ class _PharmacistWorkspaceScreenState
     tradeCtrl.dispose();
     genericCtrl.dispose();
     batchCtrl.dispose();
+    barcodeCtrl.dispose();
     stockCtrl.dispose();
     minCtrl.dispose();
     supplierCtrl.dispose();
@@ -1053,12 +1137,16 @@ class _PharmacistWorkspaceScreenState
   }
 
   Future<void> _shareDispenseWhatsApp(DispenseRecord record) async {
+    final pSettings = ref.read(pharmacistSettingsProvider);
     final msg = RxShareCodec.buildShareMessage(
       patientName: record.patientName,
       drugTitle: record.drugName,
       dosage: record.dosageInstruction,
       durationDays: record.durationDays,
-      sourceLabel: 'الصيدلي',
+      sourceLabel: pSettings.entityName.isNotEmpty
+          ? pSettings.entityName
+          : 'الصيدلي',
+      sourcePhone: pSettings.contactPhone,
     );
     final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(msg)}');
     if (await canLaunchUrl(uri)) {
@@ -1068,13 +1156,19 @@ class _PharmacistWorkspaceScreenState
 
   Future<void> _shareDispensePdfQr(DispenseRecord record) async {
     try {
+      final pSettings = ref.read(pharmacistSettingsProvider);
       await exportAndShareRxPdf(
         context: context,
         patientName: record.patientName,
         drugTitle: record.drugName,
         dosage: record.dosageInstruction,
         durationDays: record.durationDays,
-        sourceLabel: 'الصيدلي',
+        sourceLabel: pSettings.entityName.isNotEmpty
+            ? pSettings.entityName
+            : 'الصيدلي',
+        sourcePhone: pSettings.contactPhone,
+        logoBase64: pSettings.entityLogoBase64,
+        stampBase64: pSettings.entityStampBase64,
       );
     } catch (_) {
       if (mounted) {
@@ -1126,13 +1220,17 @@ class _PharmacistWorkspaceScreenState
   Widget build(BuildContext context) {
     final workspaceAsync = ref.watch(pharmacistWorkspaceProvider);
     final pSettings = ref.watch(pharmacistSettingsProvider);
+    final teamState = ref.watch(teamSyncProvider);
+    final isRepOnly = teamState.isRep;
     final data =
         workspaceAsync.asData?.value ?? const PharmacistWorkspaceData();
     final drugs = data.drugs;
     final dispenses = data.dispenses;
     final repDrops = data.repDrops;
 
-    final visibleTabs = _tabsForMode(pSettings.roleMode);
+    final visibleTabs = isRepOnly
+        ? const [_PharmacistTab.rep]
+        : _tabsForMode(pSettings.roleMode);
     if (!_initializedTabFromRole) {
       _initializedTabFromRole = true;
       _activeTab = visibleTabs.first;
@@ -1271,16 +1369,18 @@ class _PharmacistWorkspaceScreenState
                     },
                   ),
               },
-        bottomNavigationBar: BottomNavigationBar(
-          type: BottomNavigationBarType.fixed,
-          currentIndex: currentTabIndex,
-          onTap: (idx) => setState(() => _activeTab = visibleTabs[idx]),
-          selectedItemColor: _pharmacyAccent,
-          unselectedItemColor: AppColors.textSecondary,
-          items: visibleTabs
-              .map((t) => _navItemForTab(t, pSettings.roleMode))
-              .toList(),
-        ),
+        bottomNavigationBar: visibleTabs.length <= 1
+            ? null
+            : BottomNavigationBar(
+                type: BottomNavigationBarType.fixed,
+                currentIndex: currentTabIndex,
+                onTap: (idx) => setState(() => _activeTab = visibleTabs[idx]),
+                selectedItemColor: _pharmacyAccent,
+                unselectedItemColor: AppColors.textSecondary,
+                items: visibleTabs
+                    .map((t) => _navItemForTab(t, pSettings.roleMode))
+                    .toList(),
+              ),
       ),
     );
   }
@@ -1305,7 +1405,8 @@ class _PharmacistWorkspaceScreenState
       if (q.isNotEmpty) {
         return d.tradeName.toLowerCase().contains(q) ||
             d.genericName.toLowerCase().contains(q) ||
-            d.batchNumber.toLowerCase().contains(q);
+            d.batchNumber.toLowerCase().contains(q) ||
+            d.barcode.toLowerCase().contains(q);
       }
       return true;
     }).toList();
@@ -1351,13 +1452,64 @@ class _PharmacistWorkspaceScreenState
         TextField(
           onChanged: (v) => setState(() => _search = v),
           decoration: InputDecoration(
-            hintText: 'ابحث بالاسم التجاري أو المادة الفعالة أو التشغيلة...',
+            hintText: 'ابحث بالاسم أو المادة الفعالة أو التشغيلة أو الباركود...',
             prefixIcon: const Icon(Icons.search),
+            suffixIcon: IconButton(
+              tooltip: 'قراءة الباركود بالكاميرا (AI)',
+              icon: const Icon(Icons.qr_code_scanner_rounded,
+                  color: _pharmacyAccent),
+              onPressed: () async {
+                final res = await _pickAndScanBarcode();
+                if (res == null || !mounted) return;
+                if (res.barcode.isNotEmpty) {
+                  final found = drugs.any((d) => d.barcode == res.barcode);
+                  setState(() => _search = res.barcode);
+                  if (!found && mounted) {
+                    await _showDrugDialog(
+                      initialBarcode: res.barcode,
+                      defaultMinStockAlert: pSettings.defaultMinStockAlert,
+                    );
+                  }
+                }
+              },
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
             ),
             isDense: true,
           ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => showSupplierInvoiceScannerSheet(
+                  context,
+                  targetWorkspace: 'pharmacist',
+                ),
+                icon: const Icon(Icons.document_scanner_rounded, size: 17),
+                label: const Text(
+                  'مسح فاتورة مورد',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => showInventoryForecastSheet(
+                  context,
+                  targetWorkspace: 'pharmacist',
+                ),
+                icon: const Icon(Icons.auto_graph_rounded, size: 17),
+                label: const Text(
+                  'توقعات النفاد والراكد',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
         SingleChildScrollView(

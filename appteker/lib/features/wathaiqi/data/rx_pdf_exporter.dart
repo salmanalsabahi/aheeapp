@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:aheeapp/core/theme/app_colors.dart';
+import 'package:aheeapp/core/widgets/brand_logo_picker.dart';
 import 'package:aheeapp/core/widgets/rx_qr_widget.dart';
 import 'package:aheeapp/features/wathaiqi/data/rx_share_codec.dart';
 import 'package:aheeapp/features/wathaiqi/data/wathaiqi_pdf_exporter.dart';
@@ -18,6 +19,9 @@ Future<void> exportAndShareRxPdf({
   required int durationDays,
   String reminderTime = '09:00',
   String sourceLabel = 'العيادة',
+  String sourcePhone = '',
+  String logoBase64 = '',
+  String stampBase64 = '',
 }) async {
   final rxToken = RxShareCodec.encode(
     title: drugTitle,
@@ -25,6 +29,7 @@ Future<void> exportAndShareRxPdf({
     durationDays: durationDays,
     reminderTime: reminderTime,
     sourceLabel: sourceLabel,
+    sourcePhone: sourcePhone,
   );
 
   final now = DateTime.now();
@@ -62,19 +67,28 @@ Future<void> exportAndShareRxPdf({
                     ),
                     child: Row(
                       children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(10),
+                        if (logoBase64.trim().isNotEmpty)
+                          BrandLogoAvatar(
+                            logoBase64: logoBase64,
+                            fallbackIcon: Icons.medication_rounded,
+                            accentColor: AppColors.primary,
+                            size: 48,
+                            borderRadius: 10,
+                          )
+                        else
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: AppColors.primary,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(
+                              Icons.medication_rounded,
+                              color: Colors.white,
+                              size: 26,
+                            ),
                           ),
-                          child: const Icon(
-                            Icons.medication_rounded,
-                            color: Colors.white,
-                            size: 26,
-                          ),
-                        ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -170,11 +184,25 @@ Future<void> exportAndShareRxPdf({
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'صُدّر من تطبيق مُنظّم · تطوير سلمان الصباحي',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 10.5, color: Colors.black45),
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'صُدّر من تطبيق مُنظّم · يدعم التذكير التلقائي بإعادة الشراء',
+                          style: TextStyle(fontSize: 10.5, color: Colors.black54),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      DigitalStampBadge(
+                        stampBase64: stampBase64,
+                        entityName: sourceLabel,
+                        accentColor: AppColors.primary,
+                        size: 76,
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -212,6 +240,7 @@ Future<void> exportAndShareRxPdf({
           durationDays: durationDays,
           reminderTime: reminderTime,
           sourceLabel: sourceLabel,
+          sourcePhone: sourcePhone,
         ),
       ),
     );

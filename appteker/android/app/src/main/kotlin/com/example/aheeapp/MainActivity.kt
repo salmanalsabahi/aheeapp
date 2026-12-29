@@ -21,6 +21,7 @@ class MainActivity : FlutterFragmentActivity() {
         private const val CALENDAR_CHANNEL = "com.example.aheeapp/calendar"
         private const val SYSTEM_CHANNEL = "com.example.aheeapp/system"
         private const val ALARM_CHANNEL = "com.example.aheeapp/alarm_sound"
+        private const val HOME_WIDGET_CHANNEL = "com.example.aheeapp/home_widget"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -263,6 +264,33 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
 
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            HOME_WIDGET_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "updateWidget" -> {
+                    try {
+                        val todaySales = call.argument<String>("todaySales") ?: "0"
+                        val nextTask = call.argument<String>("nextTask") ?: "لا توجد مهام معلقة"
+                        val nearestDoc = call.argument<String>("nearestDoc") ?: "جميع الوثائق آمنة"
+                        val updatedAt = call.argument<String>("updatedAt") ?: "--:--"
+                        MunazzamHomeWidgetProvider.saveAndRefresh(
+                            applicationContext,
+                            todaySales,
+                            nextTask,
+                            nearestDoc,
+                            updatedAt
+                        )
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }

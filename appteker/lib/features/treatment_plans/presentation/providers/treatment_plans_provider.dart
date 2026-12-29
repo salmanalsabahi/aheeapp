@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:aheeapp/core/providers/team_sync_provider.dart';
 import 'package:aheeapp/features/treatment_plans/domain/entities/treatment_plan.dart';
 import 'package:aheeapp/core/providers/usecase_providers.dart';
 import 'package:aheeapp/core/providers/selection_providers.dart';
@@ -30,6 +33,7 @@ class TreatmentPlansNotifier extends AsyncNotifier<List<TreatmentPlan>> {
       final useCases = ref.read(treatmentPlanUseCasesProvider);
       await useCases.createPlan(plan);
       await loadPlans();
+      unawaited(ref.read(teamSyncProvider.notifier).publishPlan(plan));
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
@@ -40,6 +44,7 @@ class TreatmentPlansNotifier extends AsyncNotifier<List<TreatmentPlan>> {
       final useCases = ref.read(treatmentPlanUseCasesProvider);
       await useCases.updatePlan(plan);
       await loadPlans();
+      unawaited(ref.read(teamSyncProvider.notifier).publishPlan(plan));
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }

@@ -126,13 +126,18 @@ class _PatientDetailsScreenState extends ConsumerState<PatientDetailsScreen> {
                 onPressed: () async {
                   Navigator.pop(ctx);
                   try {
+                    final docSettings = ref.read(settingsProvider);
                     await exportAndShareRxPdf(
                       context: context,
                       patientName: patient.fullName,
                       drugTitle: treatment.name,
                       dosage: dosageText,
                       durationDays: days,
-                      sourceLabel: 'العيادة',
+                      sourceLabel: docSettings.doctorName.isNotEmpty
+                          ? docSettings.doctorName
+                          : 'العيادة',
+                      logoBase64: docSettings.clinicLogoBase64,
+                      stampBase64: docSettings.clinicStampBase64,
                     );
                   } catch (_) {
                     if (mounted) {

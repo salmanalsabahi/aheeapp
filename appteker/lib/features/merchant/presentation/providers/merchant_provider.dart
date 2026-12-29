@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aheeapp/core/providers/database_provider.dart';
+import 'package:aheeapp/core/providers/team_sync_provider.dart';
+import 'package:aheeapp/core/services/ecosystem_bridge_service.dart';
 import 'package:aheeapp/core/services/local_notification_service.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import 'package:aheeapp/features/merchant/data/repositories/merchant_repository.dart';
 import 'package:aheeapp/features/merchant/domain/entities/merchant_models.dart';
 import 'package:aheeapp/features/merchant/presentation/providers/merchant_settings_provider.dart';
 import 'package:aheeapp/features/settings/presentation/providers/settings_provider.dart';
+import 'package:aheeapp/features/time_management/presentation/providers/time_management_provider.dart';
 
 const String _merchantTrackedNotifIdsKey = 'merchant_scheduled_notif_ids';
 
@@ -174,6 +177,16 @@ class MerchantWorkspaceNotifier extends AsyncNotifier<MerchantWorkspaceData> {
         }
 
         await prefs.setStringList(_merchantTrackedNotifIdsKey, scheduledIds);
+
+        final changed = await EcosystemBridgeService.syncDebtTasks(
+          userId: userId,
+          parties: parties,
+          timeRepo: ref.read(timeManagementRepositoryProvider),
+          currencySymbol: settings.currencySymbol,
+        );
+        if (changed > 0) {
+          ref.invalidate(timeManagementWorkspaceProvider);
+        }
       } catch (_) {}
     });
   }
@@ -217,6 +230,7 @@ class MerchantWorkspaceNotifier extends AsyncNotifier<MerchantWorkspaceData> {
     }
     await ref.read(merchantRepositoryProvider).upsertProduct(userId, product);
     await _reload(userId);
+    unawaited(ref.read(teamSyncProvider.notifier).publishMerchantProduct(product));
   }
 
   Future<void> adjustProductStock(String productId, int delta) async {
@@ -226,6 +240,13 @@ class MerchantWorkspaceNotifier extends AsyncNotifier<MerchantWorkspaceData> {
         .read(merchantRepositoryProvider)
         .adjustProductStock(userId, productId, delta);
     await _reload(userId);
+    final updated = state.asData?.value.products
+        .where((p) => p.id == productId)
+        .firstOrNull;
+    if (updated != null) {
+      unawaited(
+          ref.read(teamSyncProvider.notifier).publishMerchantProduct(updated));
+    }
   }
 
   Future<void> deleteProduct(String productId) async {
@@ -253,6 +274,9 @@ class MerchantWorkspaceNotifier extends AsyncNotifier<MerchantWorkspaceData> {
         .read(merchantRepositoryProvider)
         .recordPartyPayment(userId, partyId, amount);
     await _reload(userId);
+    unawaited(
+      ref.read(teamSyncProvider.notifier).publishPartyPayment(partyId, amount),
+    );
   }
 
   Future<void> deleteParty(String partyId) async {
@@ -269,6 +293,7 @@ class MerchantWorkspaceNotifier extends AsyncNotifier<MerchantWorkspaceData> {
     }
     await ref.read(merchantRepositoryProvider).recordInvoice(userId, invoice);
     await _reload(userId);
+    unawaited(ref.read(teamSyncProvider.notifier).publishMerchantSale(invoice));
   }
 
   Future<void> deleteInvoice(String invoiceId) async {

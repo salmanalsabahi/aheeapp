@@ -10,6 +10,7 @@ class PharmacyDrugItem {
   final DateTime expiryDate;
   final bool requiresPrescription;
   final String supplier;
+  final String barcode;
 
   const PharmacyDrugItem({
     required this.id,
@@ -21,6 +22,7 @@ class PharmacyDrugItem {
     required this.expiryDate,
     required this.requiresPrescription,
     required this.supplier,
+    this.barcode = '',
   });
 
   int get daysRemaining {
@@ -46,6 +48,7 @@ class PharmacyDrugItem {
     DateTime? expiryDate,
     bool? requiresPrescription,
     String? supplier,
+    String? barcode,
   }) {
     return PharmacyDrugItem(
       id: id,
@@ -57,6 +60,7 @@ class PharmacyDrugItem {
       expiryDate: expiryDate ?? this.expiryDate,
       requiresPrescription: requiresPrescription ?? this.requiresPrescription,
       supplier: supplier ?? this.supplier,
+      barcode: barcode ?? this.barcode,
     );
   }
 
@@ -70,6 +74,7 @@ class PharmacyDrugItem {
         'expiryDate': expiryDate.toIso8601String(),
         'requiresPrescription': requiresPrescription,
         'supplier': supplier,
+        'barcode': barcode,
       };
 
   factory PharmacyDrugItem.fromJson(Map<String, dynamic> json) {
@@ -84,6 +89,7 @@ class PharmacyDrugItem {
           DateTime.now().add(const Duration(days: 180)),
       requiresPrescription: json['requiresPrescription'] as bool? ?? false,
       supplier: json['supplier'] as String? ?? '',
+      barcode: json['barcode'] as String? ?? '',
     );
   }
 }

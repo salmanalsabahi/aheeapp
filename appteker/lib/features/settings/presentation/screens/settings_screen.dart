@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:aheeapp/core/localization/app_strings.dart';
+import 'package:aheeapp/core/services/currency_converter.dart';
 import 'package:aheeapp/core/widgets/about_developer_dialog.dart';
 import 'package:aheeapp/core/widgets/app_user_guide_screen.dart';
+import 'package:aheeapp/core/widgets/brand_logo_picker.dart';
 import 'package:aheeapp/core/widgets/exit_confirmation_dialog.dart';
+import 'package:aheeapp/core/widgets/home_widget_preview_sheet.dart';
 import 'package:aheeapp/core/workspaces/workspace_manager_sheet.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';
 import '../../../../core/constants/notification_sounds.dart';
@@ -42,12 +46,14 @@ class SettingsScreen extends ConsumerWidget {
               side: BorderSide(color: AppColors.primary.withValues(alpha: 0.2)),
             ),
             child: ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: AppColors.primary,
-                child: Icon(Icons.person, color: Colors.white),
+              leading: BrandLogoAvatar(
+                logoBase64: settings.clinicLogoBase64,
+                fallbackIcon: Icons.person,
+                accentColor: AppColors.primary,
+                size: 44,
               ),
               title: const Text(
-                'اسم الطبيب / العيادة',
+                'اسم الطبيب / العيادة والشعار',
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
               subtitle: Text(
@@ -55,7 +61,7 @@ class SettingsScreen extends ConsumerWidget {
                 style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
               ),
               trailing: const Icon(Icons.edit_outlined, color: AppColors.primary),
-              onTap: () => _showDoctorNameDialog(context, ref, settings.doctorName),
+              onTap: () => _showDoctorNameDialog(context, ref, settings),
             ),
           ),
 
@@ -63,7 +69,7 @@ class SettingsScreen extends ConsumerWidget {
           const Divider(),
           const SizedBox(height: AppSpacing.s16),
 
-          const SettingsSectionTitle('المظهر'),
+          const SettingsSectionTitle('المظهر واللغة والجاهزية العالمية'),
           const SizedBox(height: AppSpacing.s16),
           SwitchListTile(
             title: const Text('الوضع الليلي'),
@@ -75,6 +81,40 @@ class SettingsScreen extends ConsumerWidget {
             activeTrackColor: AppColors.primary.withValues(alpha: 0.3),
             activeThumbColor: AppColors.primary,
             secondary: Icon(isDarkMode ? Icons.dark_mode : Icons.light_mode, color: AppColors.primary),
+          ),
+          ListTile(
+            leading: const Icon(Icons.translate_rounded, color: AppColors.primary),
+            title: const Text('لغة التطبيق'),
+            subtitle: const Text('العربية / English / Français'),
+            trailing: DropdownButton<AppLanguage>(
+              value: ref.watch(appLocaleProvider),
+              items: AppLanguage.values
+                  .map((l) => DropdownMenuItem(value: l, child: Text(l.nativeLabel)))
+                  .toList(),
+              onChanged: (lang) {
+                if (lang != null) {
+                  ref.read(appLocaleProvider.notifier).setLanguage(lang);
+                }
+              },
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.currency_exchange_rounded, color: AppColors.primary),
+            title: const Text('محول العملات الذكي'),
+            subtitle: const Text('تحويل فوري بين الريال والدولار والدرهم واليورو'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => showCurrencyConverterSheet(
+              context,
+              ref,
+              currentCurrency: 'YER',
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.widgets_outlined, color: AppColors.primary),
+            title: const Text('ويدجت الشاشة الرئيسية'),
+            subtitle: const Text('عرض مبيعات اليوم والمهمة القادمة وأقرب وثيقة منتهية'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => showHomeWidgetPreviewSheet(context),
           ),
 
           const SizedBox(height: AppSpacing.s32),
@@ -318,36 +358,125 @@ class SettingsScreen extends ConsumerWidget {
     }
   }
 
-  void _showDoctorNameDialog(BuildContext context, WidgetRef ref, String currentName) {    final controller = TextEditingController(text: currentName);
+  void _showDoctorNameDialog(
+    BuildContext context,
+    WidgetRef ref,
+    NotificationSettings current,
+  ) {
+    final controller = TextEditingController(text: current.doctorName);
+    String logo = current.clinicLogoBase64;
+    String stamp = current.clinicStampBase64;
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('تخصيص اسم الطبيب / العيادة'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            labelText: 'اسم الطبيب أو العيادة',
-            hintText: 'مثال: عاهد الشاوش',
-            border: OutlineInputBorder(),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('هوية العيادة والختم الرقمي'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    Column(
+                      children: [
+                        BrandLogoAvatar(
+                          logoBase64: logo,
+                          fallbackIcon: Icons.local_hospital_outlined,
+                          accentColor: AppColors.primary,
+                          size: 56,
+                        ),
+                        const SizedBox(height: 4),
+                        const Text('الشعار', style: TextStyle(fontSize: 11)),
+                      ],
+                    ),
+                    Column(
+                      children: [
+                        DigitalStampBadge(
+                          stampBase64: stamp,
+                          entityName: controller.text,
+                          accentColor: AppColors.primary,
+                          size: 58,
+                        ),
+                        const SizedBox(height: 4),
+                        const Text('الختم الرقمي', style: TextStyle(fontSize: 11)),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () async {
+                        final picked = await pickBrandLogoBase64(context);
+                        if (picked != null) {
+                          setDialogState(() => logo = picked);
+                        }
+                      },
+                      icon: const Icon(Icons.image_outlined, size: 17),
+                      label: Text(logo.isEmpty ? 'رفع الشعار' : 'تغيير الشعار'),
+                    ),
+                    TextButton.icon(
+                      onPressed: () async {
+                        final picked = await pickBrandLogoBase64(context);
+                        if (picked != null) {
+                          setDialogState(() => stamp = picked);
+                        }
+                      },
+                      icon: const Icon(Icons.approval_outlined, size: 17),
+                      label: Text(stamp.isEmpty ? 'رفع صورة ختم' : 'تغيير الختم'),
+                    ),
+                    if (logo.isNotEmpty || stamp.isNotEmpty)
+                      TextButton(
+                        onPressed: () => setDialogState(() {
+                          logo = '';
+                          stamp = '';
+                        }),
+                        child: const Text(
+                          'إعادة الافتراضي',
+                          style: TextStyle(color: AppColors.statusExpired, fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: controller,
+                  onChanged: (_) => setDialogState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'اسم الطبيب أو العيادة',
+                    hintText: 'مثال: عاهد الشاوش',
+                    border: OutlineInputBorder(),
+                  ),
+                  autofocus: true,
+                ),
+              ],
+            ),
           ),
-          autofocus: true,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final newName = controller.text.trim();
+                final notifier = ref.read(settingsProvider.notifier);
+                if (newName.isNotEmpty) {
+                  await notifier.updateDoctorName(newName);
+                }
+                await notifier.updateClinicLogo(logo);
+                await notifier.updateClinicStamp(stamp);
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('إلغاء'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final newName = controller.text.trim();
-              if (newName.isNotEmpty) {
-                ref.read(settingsProvider.notifier).updateDoctorName(newName);
-              }
-              Navigator.pop(context);
-            },
-            child: const Text('حفظ'),
-          ),
-        ],
       ),
     );
   }

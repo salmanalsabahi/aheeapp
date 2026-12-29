@@ -20,6 +20,8 @@ class NotificationSettings {
   final int repeatIntervalHours;
   final String notificationSound;
   final String doctorName;
+  final String clinicLogoBase64;
+  final String clinicStampBase64;
   final int alarmHour;
 
   NotificationSettings({
@@ -28,6 +30,8 @@ class NotificationSettings {
     required this.repeatIntervalHours,
     this.notificationSound = 'tone_01',
     this.doctorName = 'عاهد الشاوش',
+    this.clinicLogoBase64 = '',
+    this.clinicStampBase64 = '',
     this.alarmHour = 9,
   });
 
@@ -37,6 +41,8 @@ class NotificationSettings {
     int? repeatIntervalHours,
     String? notificationSound,
     String? doctorName,
+    String? clinicLogoBase64,
+    String? clinicStampBase64,
     int? alarmHour,
   }) {
     return NotificationSettings(
@@ -45,6 +51,8 @@ class NotificationSettings {
       repeatIntervalHours: repeatIntervalHours ?? this.repeatIntervalHours,
       notificationSound: notificationSound ?? this.notificationSound,
       doctorName: doctorName ?? this.doctorName,
+      clinicLogoBase64: clinicLogoBase64 ?? this.clinicLogoBase64,
+      clinicStampBase64: clinicStampBase64 ?? this.clinicStampBase64,
       alarmHour: alarmHour ?? this.alarmHour,
     );
   }
@@ -64,6 +72,8 @@ class SettingsNotifier extends Notifier<NotificationSettings> {
         repeatIntervalHours: repo.getRepeatIntervalHours(),
         notificationSound: repo.getNotificationSound(),
         doctorName: repo.getDoctorName(),
+        clinicLogoBase64: repo.getClinicLogoBase64(),
+        clinicStampBase64: repo.getClinicStampBase64(),
         alarmHour: repo.getAlarmHour(),
       );
     } catch (_) {
@@ -73,6 +83,8 @@ class SettingsNotifier extends Notifier<NotificationSettings> {
         repeatIntervalHours: 6,
         notificationSound: 'tone_01',
         doctorName: 'عاهد الشاوش',
+        clinicLogoBase64: '',
+        clinicStampBase64: '',
         alarmHour: 9,
       );
     }
@@ -81,6 +93,16 @@ class SettingsNotifier extends Notifier<NotificationSettings> {
   Future<void> updateDoctorName(String name) async {
     await _repository?.setDoctorName(name);
     state = state.copyWith(doctorName: name);
+  }
+
+  Future<void> updateClinicLogo(String base64) async {
+    await _repository?.setClinicLogoBase64(base64);
+    state = state.copyWith(clinicLogoBase64: base64);
+  }
+
+  Future<void> updateClinicStamp(String base64) async {
+    await _repository?.setClinicStampBase64(base64);
+    state = state.copyWith(clinicStampBase64: base64);
   }
 
   Future<void> updateNotificationSound(String soundId) async {

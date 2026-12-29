@@ -6,6 +6,7 @@ import 'package:aheeapp/core/providers/service_providers.dart';
 import 'package:aheeapp/core/services/app_lock_service.dart';
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
+import 'package:aheeapp/core/workspaces/workspace_registry.dart';
 import 'settings_section_title.dart';
 
 /// Controls for enabling the app lock, changing the PIN and biometrics.
@@ -236,6 +237,67 @@ class _AppLockSettingsSectionState extends ConsumerState<AppLockSettingsSection>
           activeThumbColor: AppColors.primary,
           secondary: const Icon(Icons.fingerprint, color: AppColors.primary),
         ),
+        const SizedBox(height: 14),
+        const Text(
+          'قفل المساحات المستقل (إخفاء الأرباح أو الملفات الحساسة عند مشاركة الهاتف):',
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        ...WorkspaceRegistry.all.map((ws) {
+          final wsId = ws.workspace.id;
+          final wsLocked = lockService.isWorkspaceLockEnabled(wsId);
+          final hasCustomPin = lockService.isWorkspacePinSet(wsId);
+          return Card(
+            margin: const EdgeInsets.only(bottom: 6),
+            child: SwitchListTile(
+              secondary: Icon(ws.icon, color: ws.accentColor),
+              title: Text(
+                ws.title,
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
+              ),
+              subtitle: Text(
+                wsLocked
+                    ? (hasCustomPin ? 'مقفلة برمز مخصص لهذه المساحة' : 'مقفلة برمز/بصمة التطبيق')
+                    : 'مفتوحة دون رمز إضافي',
+                style: const TextStyle(fontSize: 11.5),
+              ),
+              value: wsLocked,
+              activeThumbColor: ws.accentColor,
+              onChanged: (val) async {
+                if (!val) {
+                  await lockService.setWorkspaceLockEnabled(wsId, false);
+                  setState(() {});
+                  return;
+                }
+                if (!hasCustomPin && !lockService.isPinSet()) {
+                  final pin = await _askForPin(
+                    isSetup: true,
+                    title: 'تعيين رمز خاص لمساحة ${ws.shortTitle}',
+                  );
+                  if (pin == null) return;
+                  await lockService.setWorkspacePin(wsId, pin);
+                } else if (!hasCustomPin) {
+                  final pin = await _askForPin(
+                    isSetup: true,
+                    title: 'رمز مخصص لـ ${ws.shortTitle} (أو إلغاء لاستخدام الرمز العام)',
+                  );
+                  if (pin != null) {
+                    await lockService.setWorkspacePin(wsId, pin);
+                  }
+                }
+                await lockService.setWorkspaceLockEnabled(wsId, true);
+                ref
+                    .read(workspaceUnlockSessionProvider.notifier)
+                    .lockWorkspace(wsId);
+                setState(() {});
+              },
+            ),
+          );
+        }),
       ],
     );
   }

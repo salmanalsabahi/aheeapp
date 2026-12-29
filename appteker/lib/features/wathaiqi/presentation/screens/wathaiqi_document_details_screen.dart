@@ -288,6 +288,32 @@ class _WathaiqiDocumentDetailsScreenState
                             size: 18, color: AppColors.statusActive),
                         label: const Text('تذكير واتساب'),
                       ),
+                      if (doc.category == WathaiqiCategory.health)
+                        FilledButton.tonalIcon(
+                          onPressed: () async {
+                            final phoneMatch = RegExp(r'هاتف الصيدلية/العيادة:\s*([+\d\s-]+)')
+                                .firstMatch(doc.notes);
+                            final phone = phoneMatch?.group(1)?.replaceAll(RegExp(r'[^\d+]'), '') ?? '';
+                            final drugName = doc.title.replaceFirst('إعادة شراء دواء: ', '').trim();
+                            final msg = Uri.encodeComponent(
+                              'السلام عليكم ${doc.issuer ?? ''}، أرغب في إعادة طلب/تجديد دواء: $drugName (${doc.documentNumber ?? ''}) عبر تطبيق مُنظّم.',
+                            );
+                            final url = Uri.parse(
+                              phone.isNotEmpty
+                                  ? 'https://wa.me/$phone?text=$msg'
+                                  : 'https://wa.me/?text=$msg',
+                            );
+                            if (await canLaunchUrl(url)) {
+                              await launchUrl(url, mode: LaunchMode.externalApplication);
+                            }
+                          },
+                          icon: const Icon(Icons.shopping_bag_outlined, size: 18),
+                          label: Text(
+                            doc.issuer != null && doc.issuer!.isNotEmpty
+                                ? 'إعادة الطلب من ${doc.issuer}'
+                                : 'إعادة طلب الدواء',
+                          ),
+                        ),
                       OutlinedButton.icon(
                         onPressed: () async {
                           final ok =

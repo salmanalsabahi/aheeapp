@@ -63,9 +63,38 @@ class AppLockStateNotifier extends Notifier<bool> {
   ///
   /// Used when the user confirms the exit dialog: coming back after leaving on
   /// purpose must always require authentication.
-  void lockImmediately() => lock();
+  void lockImmediately() {
+    lock();
+    ref.read(workspaceUnlockSessionProvider.notifier).lockAll();
+  }
 }
 
 final appLockStateProvider = NotifierProvider<AppLockStateNotifier, bool>(
   AppLockStateNotifier.new,
+);
+
+/// Tracks which individually-locked workspaces are unlocked for the current session.
+class WorkspaceUnlockSessionNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const <String>{};
+
+  void unlockWorkspace(String workspaceId) {
+    state = {...state, workspaceId};
+  }
+
+  void lockWorkspace(String workspaceId) {
+    final next = {...state}..remove(workspaceId);
+    state = next;
+  }
+
+  void lockAll() {
+    if (state.isNotEmpty) {
+      state = const <String>{};
+    }
+  }
+}
+
+final workspaceUnlockSessionProvider =
+    NotifierProvider<WorkspaceUnlockSessionNotifier, Set<String>>(
+  WorkspaceUnlockSessionNotifier.new,
 );

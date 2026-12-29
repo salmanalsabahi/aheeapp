@@ -196,6 +196,57 @@ class AppLockService {
     }
   }
 
+  // --- Per-Workspace Independent PIN & Lock Support ---
+
+  static String _wsEnabledKey(String wsId) => 'ws_lock_enabled_$wsId';
+  static String _wsPinHashKey(String wsId) => 'ws_lock_pin_hash_$wsId';
+  static String _wsPinSaltKey(String wsId) => 'ws_lock_pin_salt_$wsId';
+  static String _wsPinLenKey(String wsId) => 'ws_lock_pin_len_$wsId';
+
+  bool isWorkspaceLockEnabled(String workspaceId) =>
+      _prefs.getBool(_wsEnabledKey(workspaceId)) ?? false;
+
+  bool isWorkspacePinSet(String workspaceId) =>
+      _prefs.getString(_wsPinHashKey(workspaceId)) != null;
+
+  int? workspacePinLength(String workspaceId) =>
+      _prefs.getInt(_wsPinLenKey(workspaceId)) ?? pinLength;
+
+  Future<void> setWorkspaceLockEnabled(String workspaceId, bool enabled) async {
+    await _prefs.setBool(_wsEnabledKey(workspaceId), enabled);
+  }
+
+  Future<void> setWorkspacePin(String workspaceId, String pin) async {
+    if (!isValidPinLength(pin)) {
+      throw ArgumentError.value(
+        pin,
+        'pin',
+        'PIN must be between $minPinLength and $maxPinLength digits',
+      );
+    }
+    final salt = _generateSalt();
+    await _prefs.setString(_wsPinSaltKey(workspaceId), salt);
+    await _prefs.setString(_wsPinHashKey(workspaceId), _hashPin(pin, salt));
+    await _prefs.setInt(_wsPinLenKey(workspaceId), pin.length);
+  }
+
+  Future<void> clearWorkspaceLock(String workspaceId) async {
+    await _prefs.remove(_wsEnabledKey(workspaceId));
+    await _prefs.remove(_wsPinHashKey(workspaceId));
+    await _prefs.remove(_wsPinSaltKey(workspaceId));
+    await _prefs.remove(_wsPinLenKey(workspaceId));
+  }
+
+  bool verifyWorkspacePin(String workspaceId, String pin) {
+    final hash = _prefs.getString(_wsPinHashKey(workspaceId));
+    final salt = _prefs.getString(_wsPinSaltKey(workspaceId));
+    if (hash != null && salt != null) {
+      return _hashPin(pin, salt) == hash;
+    }
+    // Fallback to main app PIN if user enabled workspace lock using main PIN
+    return verifyPin(pin);
+  }
+
   String _hashPin(String pin, String salt) {
     final bytes = utf8.encode('$salt:$pin');
     return sha256.convert(bytes).toString();
