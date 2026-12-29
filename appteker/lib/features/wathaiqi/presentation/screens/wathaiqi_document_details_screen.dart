@@ -63,104 +63,33 @@ class _WathaiqiDocumentDetailsScreenState
     WathaiqiDocument doc,
     WathaiqiSettings settings,
   ) async {
-    final base = doc.daysRemaining < 0 ? DateTime.now() : doc.expiryDate;
-    DateTime nextExpiry = doc.recurrence.addToDate(base);
-    final costController =
-        TextEditingController(text: '${doc.estimatedCost.round()}');
-    final noteController = TextEditingController();
-    bool resetChecklist = true;
-
-    final confirmed = await showDialog<bool>(
+    final result = await showDialog<
+        ({
+          DateTime expiryDate,
+          double actualCost,
+          String note,
+          bool resetChecklist,
+        })>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('تسجيل تجديد الوثيقة'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('تاريخ الانتهاء الجديد'),
-                  subtitle: Text(WathaiqiDocument.formatIsoDate(nextExpiry)),
-                  trailing: const Icon(Icons.calendar_today, size: 18),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: ctx,
-                      initialDate: nextExpiry,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime(2060),
-                    );
-                    if (picked != null) {
-                      setDialogState(() => nextExpiry = picked);
-                    }
-                  },
-                ),
-                TextField(
-                  controller: costController,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: 'التكلفة الفعلية (${settings.currency})',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: noteController,
-                  decoration: const InputDecoration(
-                    labelText: 'ملاحظة على التجديد (اختياري)',
-                  ),
-                ),
-                if (doc.checklist.isNotEmpty)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: resetChecklist,
-                    onChanged: (v) =>
-                        setDialogState(() => resetChecklist = v ?? true),
-                    title: const Text(
-                      'إعادة تعيين خطوات التجديد',
-                      style: TextStyle(fontSize: 13),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: wathaiqiPrimaryColor,
-              ),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('تأكيد التجديد'),
-            ),
-          ],
-        ),
+      builder: (_) => _RenewWathaiqiDialog(
+        doc: doc,
+        currency: settings.currency,
       ),
     );
 
-    if (confirmed == true) {
-      final actualCost =
-          double.tryParse(costController.text.trim()) ?? doc.estimatedCost;
-      await ref.read(wathaiqiDocumentsProvider.notifier).renewDocument(
-            doc: doc,
-            newExpiryDate: nextExpiry,
-            actualCost: actualCost,
-            note: noteController.text,
-            resetChecklist: resetChecklist,
-          );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم تسجيل التجديد بنجاح.')),
+    if (result == null || !mounted) return;
+    await ref.read(wathaiqiDocumentsProvider.notifier).renewDocument(
+          doc: doc,
+          newExpiryDate: result.expiryDate,
+          actualCost: result.actualCost,
+          note: result.note,
+          resetChecklist: result.resetChecklist,
         );
-      }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم تسجيل التجديد بنجاح.')),
+      );
     }
-
-    costController.dispose();
-    noteController.dispose();
   }
 
   @override
@@ -666,6 +595,128 @@ class _MetaRow extends StatelessWidget {
           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
         ),
       ),
+    );
+  }
+}
+
+class _RenewWathaiqiDialog extends StatefulWidget {
+  final WathaiqiDocument doc;
+  final String currency;
+
+  const _RenewWathaiqiDialog({
+    required this.doc,
+    required this.currency,
+  });
+
+  @override
+  State<_RenewWathaiqiDialog> createState() => _RenewWathaiqiDialogState();
+}
+
+class _RenewWathaiqiDialogState extends State<_RenewWathaiqiDialog> {
+  late DateTime _nextExpiry;
+  late final TextEditingController _costController;
+  late final TextEditingController _noteController;
+  bool _resetChecklist = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final base = widget.doc.daysRemaining < 0
+        ? DateTime.now()
+        : widget.doc.expiryDate;
+    _nextExpiry = widget.doc.recurrence.addToDate(base);
+    _costController =
+        TextEditingController(text: '${widget.doc.estimatedCost.round()}');
+    _noteController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _costController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('تسجيل تجديد الوثيقة'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('تاريخ الانتهاء الجديد'),
+              subtitle: Text(WathaiqiDocument.formatIsoDate(_nextExpiry)),
+              trailing: const Icon(Icons.calendar_today, size: 18),
+              onTap: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: _nextExpiry,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(2060),
+                );
+                if (picked != null && mounted) {
+                  setState(() => _nextExpiry = picked);
+                }
+              },
+            ),
+            TextField(
+              controller: _costController,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: 'التكلفة الفعلية (${widget.currency})',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _noteController,
+              decoration: const InputDecoration(
+                labelText: 'ملاحظة على التجديد (اختياري)',
+              ),
+            ),
+            if (widget.doc.checklist.isNotEmpty)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _resetChecklist,
+                onChanged: (v) =>
+                    setState(() => _resetChecklist = v ?? true),
+                title: const Text(
+                  'إعادة تعيين خطوات التجديد',
+                  style: TextStyle(fontSize: 13),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            FocusScope.of(context).unfocus();
+            Navigator.pop(context);
+          },
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: wathaiqiPrimaryColor,
+          ),
+          onPressed: () {
+            FocusScope.of(context).unfocus();
+            final actualCost = double.tryParse(_costController.text.trim()) ??
+                widget.doc.estimatedCost;
+            Navigator.pop(context, (
+              expiryDate: _nextExpiry,
+              actualCost: actualCost,
+              note: _noteController.text,
+              resetChecklist: _resetChecklist,
+            ));
+          },
+          child: const Text('تأكيد التجديد'),
+        ),
+      ],
     );
   }
 }

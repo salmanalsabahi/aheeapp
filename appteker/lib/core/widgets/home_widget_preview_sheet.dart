@@ -162,6 +162,7 @@ class _HomeWidgetPreviewSheetState
               await svc.setHideSalesEnabled(v);
               final updated = buildLiveHomeWidgetSnapshot(ref);
               await svc.pushToNativeWidget(updated);
+              if (!mounted) return;
               setState(() {});
             },
           ),
@@ -169,18 +170,17 @@ class _HomeWidgetPreviewSheetState
           FilledButton.icon(
             onPressed: () async {
               final ok = await svc.pushToNativeWidget(snap);
+              if (!mounted) return;
               setState(() => _syncedNative = ok);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      ok
-                          ? '✓ تم تحديث ويدجت الشاشة الرئيسية بنجاح'
-                          : 'تم حفظ بيانات الويدجت (أضف الويدجت من شاشة الهاتف الرئيسية)',
-                    ),
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    ok
+                        ? '✓ تم تحديث ويدجت الشاشة الرئيسية بنجاح'
+                        : 'تم حفظ بيانات الويدجت (أضف الويدجت من شاشة الهاتف الرئيسية)',
                   ),
-                );
-              }
+                ),
+              );
             },
             icon: Icon(
               _syncedNative ? Icons.check_circle_outline : Icons.sync_rounded,

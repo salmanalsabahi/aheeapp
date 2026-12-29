@@ -22,9 +22,11 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       ref.read(patientsProvider.notifier).loadPatients();
     });
     _searchController.addListener(() {
+      if (!mounted) return;
       setState(() {
         _searchQuery = _searchController.text.trim().toLowerCase();
       });
@@ -71,6 +73,7 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
         toolbarHeight: 80,
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'patients_add_fab',
         onPressed: () {
           Navigator.pushNamed(context, AppRoutes.addEditPatient);
         },

@@ -47,6 +47,7 @@ class _AppLockSettingsSectionState extends ConsumerState<AppLockSettingsSection>
 
     if (!enabled) {
       await lockService.setLockEnabled(false);
+      if (!mounted) return;
       ref.read(appLockStateProvider.notifier).unlock();
       setState(() {});
       return;
@@ -64,6 +65,7 @@ class _AppLockSettingsSectionState extends ConsumerState<AppLockSettingsSection>
       await lockService.setPin(pin);
       await lockService.setRecoveryWord(word);
       await lockService.setLockEnabled(true);
+      if (!mounted) return;
       ref.read(appLockStateProvider.notifier).lock();
       setState(() {});
       await _showRecoveryWordOnce(word);
@@ -81,6 +83,7 @@ class _AppLockSettingsSectionState extends ConsumerState<AppLockSettingsSection>
 
       await lockService.setRecoveryWord(word);
       await lockService.setLockEnabled(true);
+      if (!mounted) return;
       ref.read(appLockStateProvider.notifier).lock();
       setState(() {});
       await _showRecoveryWordOnce(word);
@@ -89,6 +92,7 @@ class _AppLockSettingsSectionState extends ConsumerState<AppLockSettingsSection>
     }
 
     await lockService.setLockEnabled(true);
+    if (!mounted) return;
     ref.read(appLockStateProvider.notifier).lock();
     setState(() {});
   }
@@ -230,6 +234,7 @@ class _AppLockSettingsSectionState extends ConsumerState<AppLockSettingsSection>
           onChanged: _biometricsAvailable
               ? (value) async {
                   await lockService.setBiometricEnabled(value);
+                  if (!mounted) return;
                   setState(() {});
                 }
               : null,
@@ -270,6 +275,7 @@ class _AppLockSettingsSectionState extends ConsumerState<AppLockSettingsSection>
               onChanged: (val) async {
                 if (!val) {
                   await lockService.setWorkspaceLockEnabled(wsId, false);
+                  if (!mounted) return;
                   setState(() {});
                   return;
                 }
@@ -278,18 +284,20 @@ class _AppLockSettingsSectionState extends ConsumerState<AppLockSettingsSection>
                     isSetup: true,
                     title: 'تعيين رمز خاص لمساحة ${ws.shortTitle}',
                   );
-                  if (pin == null) return;
+                  if (pin == null || !mounted) return;
                   await lockService.setWorkspacePin(wsId, pin);
                 } else if (!hasCustomPin) {
                   final pin = await _askForPin(
                     isSetup: true,
                     title: 'رمز مخصص لـ ${ws.shortTitle} (أو إلغاء لاستخدام الرمز العام)',
                   );
+                  if (!mounted) return;
                   if (pin != null) {
                     await lockService.setWorkspacePin(wsId, pin);
                   }
                 }
                 await lockService.setWorkspaceLockEnabled(wsId, true);
+                if (!mounted) return;
                 ref
                     .read(workspaceUnlockSessionProvider.notifier)
                     .lockWorkspace(wsId);
@@ -330,6 +338,7 @@ class _RecoveryWordInputDialogState extends State<_RecoveryWordInputDialog> {
       return;
     }
 
+    FocusScope.of(context).unfocus();
     Navigator.of(context).pop(word);
   }
 
@@ -361,7 +370,10 @@ class _RecoveryWordInputDialogState extends State<_RecoveryWordInputDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () {
+            FocusScope.of(context).unfocus();
+            Navigator.of(context).pop();
+          },
           child: const Text('إلغاء'),
         ),
         FilledButton(onPressed: _submit, child: const Text('تعيين')),
@@ -402,6 +414,7 @@ class _PinInputDialogState extends State<_PinInputDialog> {
       return;
     }
 
+    FocusScope.of(context).unfocus();
     Navigator.of(context).pop(pin);
   }
 
@@ -426,7 +439,10 @@ class _PinInputDialogState extends State<_PinInputDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () {
+            FocusScope.of(context).unfocus();
+            Navigator.of(context).pop();
+          },
           child: const Text('إلغاء'),
         ),
         FilledButton(

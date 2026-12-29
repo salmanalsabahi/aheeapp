@@ -362,121 +362,9 @@ class SettingsScreen extends ConsumerWidget {
     WidgetRef ref,
     NotificationSettings current,
   ) {
-    final controller = TextEditingController(text: current.doctorName);
-    String logo = current.clinicLogoBase64;
-    String stamp = current.clinicStampBase64;
     showDialog<void>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('هوية العيادة والختم الرقمي'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    Column(
-                      children: [
-                        BrandLogoAvatar(
-                          logoBase64: logo,
-                          fallbackIcon: Icons.local_hospital_outlined,
-                          accentColor: AppColors.primary,
-                          size: 56,
-                        ),
-                        const SizedBox(height: 4),
-                        const Text('الشعار', style: TextStyle(fontSize: 11)),
-                      ],
-                    ),
-                    Column(
-                      children: [
-                        DigitalStampBadge(
-                          stampBase64: stamp,
-                          entityName: controller.text,
-                          accentColor: AppColors.primary,
-                          size: 58,
-                        ),
-                        const SizedBox(height: 4),
-                        const Text('الختم الرقمي', style: TextStyle(fontSize: 11)),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    TextButton.icon(
-                      onPressed: () async {
-                        final picked = await pickBrandLogoBase64(context);
-                        if (picked != null) {
-                          setDialogState(() => logo = picked);
-                        }
-                      },
-                      icon: const Icon(Icons.image_outlined, size: 17),
-                      label: Text(logo.isEmpty ? 'رفع الشعار' : 'تغيير الشعار'),
-                    ),
-                    TextButton.icon(
-                      onPressed: () async {
-                        final picked = await pickBrandLogoBase64(context);
-                        if (picked != null) {
-                          setDialogState(() => stamp = picked);
-                        }
-                      },
-                      icon: const Icon(Icons.approval_outlined, size: 17),
-                      label: Text(stamp.isEmpty ? 'رفع صورة ختم' : 'تغيير الختم'),
-                    ),
-                    if (logo.isNotEmpty || stamp.isNotEmpty)
-                      TextButton(
-                        onPressed: () => setDialogState(() {
-                          logo = '';
-                          stamp = '';
-                        }),
-                        child: const Text(
-                          'إعادة الافتراضي',
-                          style: TextStyle(color: AppColors.statusExpired, fontSize: 12),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: controller,
-                  onChanged: (_) => setDialogState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'اسم الطبيب أو العيادة',
-                    hintText: 'مثال: عاهد الشاوش',
-                    border: OutlineInputBorder(),
-                  ),
-                  autofocus: true,
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('إلغاء'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final newName = controller.text.trim();
-                final notifier = ref.read(settingsProvider.notifier);
-                if (newName.isNotEmpty) {
-                  await notifier.updateDoctorName(newName);
-                }
-                await notifier.updateClinicLogo(logo);
-                await notifier.updateClinicStamp(stamp);
-                if (context.mounted) Navigator.pop(context);
-              },
-              child: const Text('حفظ'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => _DoctorClinicIdentityDialog(current: current),
     );
   }
 
@@ -506,5 +394,177 @@ class SettingsScreen extends ConsumerWidget {
         );
       }
     }
+  }
+}
+
+class _DoctorClinicIdentityDialog extends ConsumerStatefulWidget {
+  final NotificationSettings current;
+
+  const _DoctorClinicIdentityDialog({required this.current});
+
+  @override
+  ConsumerState<_DoctorClinicIdentityDialog> createState() =>
+      _DoctorClinicIdentityDialogState();
+}
+
+class _DoctorClinicIdentityDialogState
+    extends ConsumerState<_DoctorClinicIdentityDialog> {
+  late final TextEditingController _controller;
+  late String _logo;
+  late String _stamp;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.current.doctorName);
+    _logo = widget.current.clinicLogoBase64;
+    _stamp = widget.current.clinicStampBase64;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final newName = _controller.text.trim();
+      final notifier = ref.read(settingsProvider.notifier);
+      if (newName.isNotEmpty) {
+        await notifier.updateDoctorName(newName);
+      }
+      await notifier.updateClinicLogo(_logo);
+      await notifier.updateClinicStamp(_stamp);
+      if (!mounted) return;
+      FocusScope.of(context).unfocus();
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر حفظ هوية العيادة: $e')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('هوية العيادة والختم الرقمي'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                Column(
+                  children: [
+                    BrandLogoAvatar(
+                      logoBase64: _logo,
+                      fallbackIcon: Icons.local_hospital_outlined,
+                      accentColor: AppColors.primary,
+                      size: 56,
+                    ),
+                    const SizedBox(height: 4),
+                    const Text('الشعار', style: TextStyle(fontSize: 11)),
+                  ],
+                ),
+                Column(
+                  children: [
+                    DigitalStampBadge(
+                      stampBase64: _stamp,
+                      entityName: _controller.text,
+                      accentColor: AppColors.primary,
+                      size: 58,
+                    ),
+                    const SizedBox(height: 4),
+                    const Text('الختم الرقمي', style: TextStyle(fontSize: 11)),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              alignment: WrapAlignment.center,
+              children: [
+                TextButton.icon(
+                  onPressed: () async {
+                    final picked = await pickBrandLogoBase64(context);
+                    if (picked != null && mounted) {
+                      setState(() => _logo = picked);
+                    }
+                  },
+                  icon: const Icon(Icons.image_outlined, size: 17),
+                  label: Text(_logo.isEmpty ? 'رفع الشعار' : 'تغيير الشعار'),
+                ),
+                TextButton.icon(
+                  onPressed: () async {
+                    final picked = await pickBrandLogoBase64(context);
+                    if (picked != null && mounted) {
+                      setState(() => _stamp = picked);
+                    }
+                  },
+                  icon: const Icon(Icons.approval_outlined, size: 17),
+                  label: Text(_stamp.isEmpty ? 'رفع صورة ختم' : 'تغيير الختم'),
+                ),
+                if (_logo.isNotEmpty || _stamp.isNotEmpty)
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _logo = '';
+                      _stamp = '';
+                    }),
+                    child: const Text(
+                      'إعادة الافتراضي',
+                      style: TextStyle(
+                        color: AppColors.statusExpired,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _controller,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'اسم الطبيب أو العيادة',
+                hintText: 'مثال: عاهد الشاوش',
+                border: OutlineInputBorder(),
+              ),
+              autofocus: true,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving
+              ? null
+              : () {
+                  FocusScope.of(context).unfocus();
+                  Navigator.pop(context);
+                },
+          child: const Text('إلغاء'),
+        ),
+        ElevatedButton(
+          onPressed: _saving ? null : _save,
+          child: _saving
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('حفظ'),
+        ),
+      ],
+    );
   }
 }

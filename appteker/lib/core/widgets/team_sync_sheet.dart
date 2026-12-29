@@ -96,7 +96,7 @@ class _TeamSyncSheetState extends ConsumerState<_TeamSyncSheet> {
           );
       await _loadRoster();
     } catch (e) {
-      setState(() => _error = '$e');
+      if (mounted) setState(() => _error = '$e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -134,113 +134,37 @@ class _TeamSyncSheetState extends ConsumerState<_TeamSyncSheet> {
         );
       }
     } catch (e) {
-      setState(() => _error = '$e');
+      if (mounted) setState(() => _error = '$e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _showInviteDialog() async {
-    final nameCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    TeamRole selectedRole = TeamRole.cashier;
-
-    final confirmed = await showDialog<bool>(
+    final result = await showDialog<_InviteInput>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('إضافة موظف أو مندوب'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'اسم الموظف / المندوب',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: phoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'رقم الجوال (اختياري)',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'الصلاحية والوظيفة:',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
-                ),
-                const SizedBox(height: 6),
-                DropdownButtonFormField<TeamRole>(
-                  initialValue: selectedRole,
-                  decoration: const InputDecoration(border: OutlineInputBorder()),
-                  items: const [
-                    DropdownMenuItem(
-                      value: TeamRole.cashier,
-                      child: Text('موظف كاشير (بيع وطباعة فقط)'),
-                    ),
-                    DropdownMenuItem(
-                      value: TeamRole.rep,
-                      child: Text('مندوب توزيع ميداني'),
-                    ),
-                    DropdownMenuItem(
-                      value: TeamRole.secretary,
-                      child: Text('سكرتيرة العيادة (مرضى ومواعيد)'),
-                    ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => selectedRole = v);
-                  },
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: _accent),
-              onPressed: () {
-                if (nameCtrl.text.trim().isEmpty) return;
-                Navigator.pop(ctx, true);
-              },
-              child: const Text('توليد كود ورابط الدعوة'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => const _InviteMemberDialog(),
     );
 
-    if (confirmed == true) {
-      setState(() {
-        _busy = true;
-        _error = null;
-      });
-      try {
-        final invite = await ref.read(teamSyncProvider.notifier).createInvite(
-              memberName: nameCtrl.text.trim(),
-              role: selectedRole,
-              phone: phoneCtrl.text.trim(),
-            );
-        setState(() => _latestInvite = invite);
-        await _loadRoster();
-      } catch (e) {
-        setState(() => _error = '$e');
-      } finally {
-        if (mounted) setState(() => _busy = false);
-      }
+    if (result == null || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final invite = await ref.read(teamSyncProvider.notifier).createInvite(
+            memberName: result.name,
+            role: result.role,
+            phone: result.phone,
+          );
+      if (!mounted) return;
+      setState(() => _latestInvite = invite);
+      await _loadRoster();
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
-
-    nameCtrl.dispose();
-    phoneCtrl.dispose();
   }
 
   Future<void> _shareInvite(TeamInviteItem inv, String bizName) async {
@@ -687,3 +611,129 @@ class _TeamSyncSheetState extends ConsumerState<_TeamSyncSheet> {
     );
   }
 }
+
+class _InviteInput {
+  final String name;
+  final String phone;
+  final TeamRole role;
+
+  const _InviteInput({
+    required this.name,
+    required this.phone,
+    required this.role,
+  });
+}
+
+class _InviteMemberDialog extends StatefulWidget {
+  const _InviteMemberDialog();
+
+  @override
+  State<_InviteMemberDialog> createState() => _InviteMemberDialogState();
+}
+
+class _InviteMemberDialogState extends State<_InviteMemberDialog> {
+  static const Color _accent = Color(0xFF0F766E);
+
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _phoneCtrl;
+  TeamRole _selectedRole = TeamRole.cashier;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController();
+    _phoneCtrl = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('إضافة موظف أو مندوب'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              decoration: const InputDecoration(
+                labelText: 'اسم الموظف / المندوب',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _phoneCtrl,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'رقم الجوال (اختياري)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'الصلاحية والوظيفة:',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+            ),
+            const SizedBox(height: 6),
+            DropdownButtonFormField<TeamRole>(
+              initialValue: _selectedRole,
+              decoration: const InputDecoration(border: OutlineInputBorder()),
+              items: const [
+                DropdownMenuItem(
+                  value: TeamRole.cashier,
+                  child: Text('موظف كاشير (بيع وطباعة فقط)'),
+                ),
+                DropdownMenuItem(
+                  value: TeamRole.rep,
+                  child: Text('مندوب توزيع ميداني'),
+                ),
+                DropdownMenuItem(
+                  value: TeamRole.secretary,
+                  child: Text('سكرتيرة العيادة (مرضى ومواعيد)'),
+                ),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => _selectedRole = v);
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            FocusScope.of(context).unfocus();
+            Navigator.pop(context);
+          },
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: _accent),
+          onPressed: () {
+            final name = _nameCtrl.text.trim();
+            if (name.isEmpty) return;
+            FocusScope.of(context).unfocus();
+            Navigator.pop(
+              context,
+              _InviteInput(
+                name: name,
+                phone: _phoneCtrl.text.trim(),
+                role: _selectedRole,
+              ),
+            );
+          },
+          child: const Text('توليد كود ورابط الدعوة'),
+        ),
+      ],
+    );
+  }
+}
+

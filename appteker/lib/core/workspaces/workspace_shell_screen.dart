@@ -48,6 +48,36 @@ class WorkspaceShellScreen extends ConsumerStatefulWidget {
 }
 
 class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
+  bool _widgetSyncScheduled = false;
+  bool _ecosystemSyncRequested = false;
+
+  void _scheduleSync({bool includeEcosystem = false}) {
+    if (includeEcosystem) {
+      _ecosystemSyncRequested = true;
+    }
+    if (_widgetSyncScheduled) return;
+    _widgetSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _widgetSyncScheduled = false;
+      final runEcosystem = _ecosystemSyncRequested;
+      _ecosystemSyncRequested = false;
+      if (!mounted) return;
+      if (runEcosystem) {
+        unawaited(_syncEcosystemAndHomeWidget());
+      } else {
+        unawaited(_pushHomeWidgetSnapshotOnly());
+      }
+    });
+  }
+
+  Future<void> _pushHomeWidgetSnapshotOnly() async {
+    if (!mounted) return;
+    try {
+      final snap = buildLiveHomeWidgetSnapshot(ref);
+      await ref.read(homeWidgetServiceProvider).pushToNativeWidget(snap);
+    } catch (_) {}
+  }
+
   void _handleCustomNotificationPayload(String payload) {
     if (!mounted) return;
     if (payload == 'daily_brief') {
@@ -80,6 +110,7 @@ class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
       }
     } catch (_) {}
 
+    if (!mounted) return;
     try {
       final snap = buildLiveHomeWidgetSnapshot(ref);
       await ref.read(homeWidgetServiceProvider).pushToNativeWidget(snap);
@@ -125,25 +156,16 @@ class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
     final teamState = ref.watch(teamSyncProvider);
     final appLang = ref.watch(appLocaleProvider);
 
-    // Push live widget refresh quietly when core data providers emit updates.
+    // Push live widget refresh quietly after the frame completes so listener
+    // callbacks never read/invalidate providers synchronously during a build.
     ref.listen(merchantWorkspaceProvider, (_, _) {
-      unawaited(_syncEcosystemAndHomeWidget());
+      _scheduleSync(includeEcosystem: true);
     });
     ref.listen(timeManagementWorkspaceProvider, (_, _) {
-      if (!mounted) return;
-      unawaited(
-        ref
-            .read(homeWidgetServiceProvider)
-            .pushToNativeWidget(buildLiveHomeWidgetSnapshot(ref)),
-      );
+      _scheduleSync();
     });
     ref.listen(wathaiqiDocumentsProvider, (_, _) {
-      if (!mounted) return;
-      unawaited(
-        ref
-            .read(homeWidgetServiceProvider)
-            .pushToNativeWidget(buildLiveHomeWidgetSnapshot(ref)),
-      );
+      _scheduleSync();
     });
 
     final roleAllowed = _allowedWorkspacesForRole(teamState.role);
@@ -198,6 +220,7 @@ class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
     final isRestrictedEmployee = teamState.isInTeam && !teamState.isOwner;
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       body: Column(
         children: [
           // Persistent App Header with Filtered Workspace Switcher Menu

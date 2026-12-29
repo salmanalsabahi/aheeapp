@@ -272,7 +272,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
         context: context,
         builder: (context) => const _ImportModeDialog(),
       );
-      if (mode == null) return;
+      if (mode == null || !mounted) return;
 
       setState(() => _isBusy = true);
       final importResult = await service.importSnapshot(snapshot, mode: mode);
@@ -340,6 +340,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
       if (account.displayName != null) {
         await prefs.setString('google_drive_user_name', account.displayName!);
       }
+      if (!mounted) return;
 
       setState(() {
         _googleUser = account;
@@ -374,6 +375,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
 
     final driveService = ref.read(googleDriveBackupServiceProvider);
     await driveService.signOut();
+    if (!mounted) return;
     setState(() {
       _googleUser = null;
       _cachedEmail = null;
@@ -402,6 +404,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
       final prefs = ref.read(sharedPreferencesProvider);
       final backupTime = metadata.modifiedTime ?? DateTime.now();
       await prefs.setString('google_drive_last_backup', backupTime.toIso8601String());
+      if (!mounted) return;
 
       setState(() {
         _cloudBackup = metadata;
@@ -428,7 +431,7 @@ class _BackupSettingsSectionState extends ConsumerState<BackupSettingsSection> {
       context: context,
       builder: (context) => const _ImportModeDialog(),
     );
-    if (mode == null) return;
+    if (mode == null || !mounted) return;
 
     setState(() => _isBusy = true);
     try {

@@ -185,7 +185,9 @@ class MerchantWorkspaceNotifier extends AsyncNotifier<MerchantWorkspaceData> {
           currencySymbol: settings.currencySymbol,
         );
         if (changed > 0) {
-          ref.invalidate(timeManagementWorkspaceProvider);
+          Future.microtask(() {
+            ref.invalidate(timeManagementWorkspaceProvider);
+          });
         }
       } catch (_) {}
     });

@@ -1482,7 +1482,12 @@ class _AddEditTaskDialogState extends ConsumerState<_AddEditTaskDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+          onPressed: _saving
+              ? null
+              : () {
+                  FocusScope.of(context).unfocus();
+                  Navigator.of(context).pop(false);
+                },
           child: const Text('إلغاء'),
         ),
         FilledButton(

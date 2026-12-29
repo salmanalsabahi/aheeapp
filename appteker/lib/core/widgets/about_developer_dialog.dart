@@ -51,10 +51,30 @@ Future<void> showAppRatingDialog(BuildContext context) async {
   final prefs = await SharedPreferences.getInstance();
   if (!context.mounted) return;
 
-  int selectedStars = prefs.getInt('app_user_rating') ?? 5;
-  final notesCtrl = TextEditingController();
+  await showDialog<void>(
+    context: context,
+    builder: (_) => _AppRatingDialog(
+      prefs: prefs,
+      parentContext: context,
+    ),
+  );
+}
 
-  const ratingLabels = <int, String>{
+class _AppRatingDialog extends StatefulWidget {
+  final SharedPreferences prefs;
+  final BuildContext parentContext;
+
+  const _AppRatingDialog({
+    required this.prefs,
+    required this.parentContext,
+  });
+
+  @override
+  State<_AppRatingDialog> createState() => _AppRatingDialogState();
+}
+
+class _AppRatingDialogState extends State<_AppRatingDialog> {
+  static const _ratingLabels = <int, String>{
     1: 'يحتاج تحسين',
     2: 'مقبول',
     3: 'جيد',
@@ -62,166 +82,191 @@ Future<void> showAppRatingDialog(BuildContext context) async {
     5: 'ممتاز',
   };
 
-  await showDialog<void>(
-    context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setDialogState) => AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
-        title: const Row(
+  late int _selectedStars;
+  late final TextEditingController _notesCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedStars = widget.prefs.getInt('app_user_rating') ?? 5;
+    _notesCtrl = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+      title: const Row(
+        children: [
+          Icon(Icons.star_rounded, color: AppColors.statusWarning, size: 26),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'تقييم التطبيق والمطور',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(Icons.star_rounded, color: AppColors.statusWarning, size: 26),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'تقييم التطبيق والمطور',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            const Text(
+              'رأيك يهمني لتطوير «مُنظّم» وتقديم أفضل تجربة لك:',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 2,
+              children: List.generate(5, (index) {
+                final starValue = index + 1;
+                final active = starValue <= _selectedStars;
+                return IconButton(
+                  onPressed: () => setState(() => _selectedStars = starValue),
+                  icon: Icon(
+                    active ? Icons.star_rounded : Icons.star_border_rounded,
+                    color: active ? Colors.amber : Colors.grey,
+                    size: 32,
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  constraints: const BoxConstraints(),
+                );
+              }),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _ratingLabels[_selectedStars] ?? '',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                color: AppColors.primary,
+                fontSize: 13.5,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _notesCtrl,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'ملاحظاتك أو اقتراحك للمطور (اختياري)',
+                hintText: 'اكتب تقييمك أو ميزة تتمنى إضافتها...',
+                border: OutlineInputBorder(),
               ),
             ),
           ],
         ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'رأيك يهمني لتطوير «مُنظّم» وتقديم أفضل تجربة لك:',
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 2,
-                children: List.generate(5, (index) {
-                  final starValue = index + 1;
-                  final active = starValue <= selectedStars;
-                  return IconButton(
-                    onPressed: () =>
-                        setDialogState(() => selectedStars = starValue),
-                    icon: Icon(
-                      active ? Icons.star_rounded : Icons.star_border_rounded,
-                      color: active ? Colors.amber : Colors.grey,
-                      size: 32,
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    constraints: const BoxConstraints(),
-                  );
-                }),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                ratingLabels[selectedStars] ?? '',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.primary,
-                  fontSize: 13.5,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: notesCtrl,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'ملاحظاتك أو اقتراحك للمطور (اختياري)',
-                  hintText: 'اكتب تقييمك أو ميزة تتمنى إضافتها...',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-        actions: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.end,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      await prefs.setInt('app_user_rating', selectedStars);
-                      final msg =
-                          'تقييم تطبيق مُنظّم: $selectedStars/5 نجوم (${ratingLabels[selectedStars] ?? ''})\n'
-                          '${notesCtrl.text.trim().isNotEmpty ? 'الملاحظات: ${notesCtrl.text.trim()}' : ''}';
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (!context.mounted) return;
-                      await _launchExternal(
-                        context,
-                        Uri.parse(
-                          'https://wa.me/${DeveloperInfo.whatsappInternational}?text=${Uri.encodeComponent(msg)}',
-                        ),
-                        DeveloperInfo.phone,
-                      );
-                    },
-                    icon: const Icon(Icons.wechat, color: Colors.green, size: 18),
-                    label: const Text('إرسال واتساب'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      await prefs.setInt('app_user_rating', selectedStars);
-                      final subject = Uri.encodeComponent(
-                        'تقييم تطبيق مُنظّم ($selectedStars/5)',
-                      );
-                      final body = Uri.encodeComponent(
-                        'التقييم: $selectedStars/5 (${ratingLabels[selectedStars] ?? ''})\n'
-                        '${notesCtrl.text.trim().isNotEmpty ? 'الملاحظات: ${notesCtrl.text.trim()}' : ''}',
-                      );
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (!context.mounted) return;
-                      await _launchExternal(
-                        context,
-                        Uri.parse(
-                          'mailto:${DeveloperInfo.email}?subject=$subject&body=$body',
-                        ),
-                        DeveloperInfo.email,
-                      );
-                    },
-                    icon: const Icon(Icons.email_outlined, size: 18),
-                    label: const Text('إرسال بريد'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('إلغاء'),
-                  ),
-                  const Spacer(),
-                  FilledButton.icon(
-                    onPressed: () async {
-                      await prefs.setInt('app_user_rating', selectedStars);
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'شكراً لتقييمك ($selectedStars/5) — تقديرك يدعمنا لتطوير التطبيق!',
-                            ),
-                            backgroundColor: AppColors.statusActive,
-                          ),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.check_rounded, size: 18),
-                    label: const Text('حفظ التقييم'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
       ),
-    ),
-  );
-
-  notesCtrl.dispose();
+      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      actions: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.end,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final notes = _notesCtrl.text.trim();
+                    final stars = _selectedStars;
+                    await widget.prefs.setInt('app_user_rating', stars);
+                    final msg =
+                        'تقييم تطبيق مُنظّم: $stars/5 نجوم (${_ratingLabels[stars] ?? ''})\n'
+                        '${notes.isNotEmpty ? 'الملاحظات: $notes' : ''}';
+                    if (!context.mounted) return;
+                    FocusScope.of(context).unfocus();
+                    Navigator.pop(context);
+                    if (!widget.parentContext.mounted) return;
+                    await _launchExternal(
+                      widget.parentContext,
+                      Uri.parse(
+                        'https://wa.me/${DeveloperInfo.whatsappInternational}?text=${Uri.encodeComponent(msg)}',
+                      ),
+                      DeveloperInfo.phone,
+                    );
+                  },
+                  icon: const Icon(Icons.wechat, color: Colors.green, size: 18),
+                  label: const Text('إرسال واتساب'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final notes = _notesCtrl.text.trim();
+                    final stars = _selectedStars;
+                    await widget.prefs.setInt('app_user_rating', stars);
+                    final subject = Uri.encodeComponent(
+                      'تقييم تطبيق مُنظّم ($stars/5)',
+                    );
+                    final body = Uri.encodeComponent(
+                      'التقييم: $stars/5 (${_ratingLabels[stars] ?? ''})\n'
+                      '${notes.isNotEmpty ? 'الملاحظات: $notes' : ''}',
+                    );
+                    if (!context.mounted) return;
+                    FocusScope.of(context).unfocus();
+                    Navigator.pop(context);
+                    if (!widget.parentContext.mounted) return;
+                    await _launchExternal(
+                      widget.parentContext,
+                      Uri.parse(
+                        'mailto:${DeveloperInfo.email}?subject=$subject&body=$body',
+                      ),
+                      DeveloperInfo.email,
+                    );
+                  },
+                  icon: const Icon(Icons.email_outlined, size: 18),
+                  label: const Text('إرسال بريد'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                TextButton(
+                  onPressed: () {
+                    FocusScope.of(context).unfocus();
+                    Navigator.pop(context);
+                  },
+                  child: const Text('إلغاء'),
+                ),
+                const Spacer(),
+                FilledButton.icon(
+                  onPressed: () async {
+                    final stars = _selectedStars;
+                    await widget.prefs.setInt('app_user_rating', stars);
+                    if (!context.mounted) return;
+                    FocusScope.of(context).unfocus();
+                    Navigator.pop(context);
+                    if (widget.parentContext.mounted) {
+                      ScaffoldMessenger.of(widget.parentContext).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'شكراً لتقييمك ($stars/5) — تقديرك يدعمنا لتطوير التطبيق!',
+                          ),
+                          backgroundColor: AppColors.statusActive,
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.check_rounded, size: 18),
+                  label: const Text('حفظ التقييم'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 Future<void> showPrivacyAndAboutDialog(BuildContext context) {

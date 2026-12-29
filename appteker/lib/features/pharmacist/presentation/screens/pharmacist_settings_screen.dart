@@ -435,134 +435,10 @@ class PharmacistSettingsBody extends ConsumerWidget {
     WidgetRef ref,
     PharmacistSettings current,
   ) async {
-    final nameCtrl = TextEditingController(text: current.entityName);
-    final phoneCtrl = TextEditingController(text: current.contactPhone);
-    String logo = current.entityLogoBase64;
-    String stamp = current.entityStampBase64;
-    final saved = await showDialog<bool>(
+    await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('هوية الصيدلية والشعار والختم الرقمي'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    Column(
-                      children: [
-                        BrandLogoAvatar(
-                          logoBase64: logo,
-                          fallbackIcon: Icons.local_pharmacy_outlined,
-                          accentColor: pharmacistSettingsAccent,
-                          size: 56,
-                        ),
-                        const SizedBox(height: 4),
-                        const Text('الشعار', style: TextStyle(fontSize: 11)),
-                      ],
-                    ),
-                    Column(
-                      children: [
-                        DigitalStampBadge(
-                          stampBase64: stamp,
-                          entityName: nameCtrl.text,
-                          accentColor: pharmacistSettingsAccent,
-                          size: 58,
-                        ),
-                        const SizedBox(height: 4),
-                        const Text('الختم الرقمي', style: TextStyle(fontSize: 11)),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    TextButton.icon(
-                      onPressed: () async {
-                        final picked = await pickBrandLogoBase64(ctx);
-                        if (picked != null) {
-                          setDialogState(() => logo = picked);
-                        }
-                      },
-                      icon: const Icon(Icons.image_outlined, size: 17),
-                      label: Text(logo.isEmpty ? 'رفع الشعار' : 'تغيير الشعار'),
-                    ),
-                    TextButton.icon(
-                      onPressed: () async {
-                        final picked = await pickBrandLogoBase64(ctx);
-                        if (picked != null) {
-                          setDialogState(() => stamp = picked);
-                        }
-                      },
-                      icon: const Icon(Icons.approval_outlined, size: 17),
-                      label: Text(stamp.isEmpty ? 'رفع صورة ختم' : 'تغيير الختم'),
-                    ),
-                    if (logo.isNotEmpty || stamp.isNotEmpty)
-                      TextButton(
-                        onPressed: () => setDialogState(() {
-                          logo = '';
-                          stamp = '';
-                        }),
-                        child: const Text(
-                          'إعادة الافتراضي',
-                          style: TextStyle(color: AppColors.statusExpired, fontSize: 12),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: nameCtrl,
-                  onChanged: (_) => setDialogState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'اسم الصيدلية / المندوب / الشركة',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: phoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'رقم الهاتف للتقارير وإعادة الطلب',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: pharmacistSettingsAccent,
-              ),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('حفظ'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => _PharmacyEntityDialog(current: current),
     );
-    if (saved == true) {
-      await ref.read(pharmacistSettingsProvider.notifier).setEntityInfo(
-            entityName: nameCtrl.text,
-            contactPhone: phoneCtrl.text,
-            entityLogoBase64: logo,
-            entityStampBase64: stamp,
-          );
-    }
-    nameCtrl.dispose();
-    phoneCtrl.dispose();
   }
 
   Future<void> _confirmLogout(BuildContext context, WidgetRef ref) async {
@@ -591,5 +467,191 @@ class PharmacistSettingsBody extends ConsumerWidget {
     if (confirmed == true) {
       await ref.read(authProvider.notifier).logout();
     }
+  }
+}
+
+class _PharmacyEntityDialog extends ConsumerStatefulWidget {
+  final PharmacistSettings current;
+
+  const _PharmacyEntityDialog({required this.current});
+
+  @override
+  ConsumerState<_PharmacyEntityDialog> createState() =>
+      _PharmacyEntityDialogState();
+}
+
+class _PharmacyEntityDialogState extends ConsumerState<_PharmacyEntityDialog> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _phoneCtrl;
+  late String _logo;
+  late String _stamp;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.current.entityName);
+    _phoneCtrl = TextEditingController(text: widget.current.contactPhone);
+    _logo = widget.current.entityLogoBase64;
+    _stamp = widget.current.entityStampBase64;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(pharmacistSettingsProvider.notifier).setEntityInfo(
+            entityName: _nameCtrl.text,
+            contactPhone: _phoneCtrl.text,
+            entityLogoBase64: _logo,
+            entityStampBase64: _stamp,
+          );
+      if (!mounted) return;
+      FocusScope.of(context).unfocus();
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر حفظ هوية الصيدلية: $e')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('هوية الصيدلية والشعار والختم الرقمي'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                Column(
+                  children: [
+                    BrandLogoAvatar(
+                      logoBase64: _logo,
+                      fallbackIcon: Icons.local_pharmacy_outlined,
+                      accentColor: pharmacistSettingsAccent,
+                      size: 56,
+                    ),
+                    const SizedBox(height: 4),
+                    const Text('الشعار', style: TextStyle(fontSize: 11)),
+                  ],
+                ),
+                Column(
+                  children: [
+                    DigitalStampBadge(
+                      stampBase64: _stamp,
+                      entityName: _nameCtrl.text,
+                      accentColor: pharmacistSettingsAccent,
+                      size: 58,
+                    ),
+                    const SizedBox(height: 4),
+                    const Text('الختم الرقمي', style: TextStyle(fontSize: 11)),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              alignment: WrapAlignment.center,
+              children: [
+                TextButton.icon(
+                  onPressed: () async {
+                    final picked = await pickBrandLogoBase64(context);
+                    if (picked != null && mounted) {
+                      setState(() => _logo = picked);
+                    }
+                  },
+                  icon: const Icon(Icons.image_outlined, size: 17),
+                  label: Text(_logo.isEmpty ? 'رفع الشعار' : 'تغيير الشعار'),
+                ),
+                TextButton.icon(
+                  onPressed: () async {
+                    final picked = await pickBrandLogoBase64(context);
+                    if (picked != null && mounted) {
+                      setState(() => _stamp = picked);
+                    }
+                  },
+                  icon: const Icon(Icons.approval_outlined, size: 17),
+                  label: Text(_stamp.isEmpty ? 'رفع صورة ختم' : 'تغيير الختم'),
+                ),
+                if (_logo.isNotEmpty || _stamp.isNotEmpty)
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _logo = '';
+                      _stamp = '';
+                    }),
+                    child: const Text(
+                      'إعادة الافتراضي',
+                      style: TextStyle(
+                        color: AppColors.statusExpired,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _nameCtrl,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'اسم الصيدلية / المندوب / الشركة',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _phoneCtrl,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'رقم الهاتف للتقارير وإعادة الطلب',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving
+              ? null
+              : () {
+                  FocusScope.of(context).unfocus();
+                  Navigator.pop(context, false);
+                },
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: pharmacistSettingsAccent,
+          ),
+          onPressed: _saving ? null : _save,
+          child: _saving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text('حفظ'),
+        ),
+      ],
+    );
   }
 }

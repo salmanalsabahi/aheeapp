@@ -101,13 +101,6 @@ Future<void> showCurrencyConverterSheet(
   Future<void> Function(String targetCode, double factor)? onSwitchStoreCurrency,
 }) async {
   final service = ref.read(currencyRateServiceProvider);
-  final rates = service.loadRates();
-  final amountCtrl = TextEditingController(text: '100');
-  String fromCode = currentCurrency;
-  String toCode = currentCurrency == 'USD' ? 'SAR' : 'USD';
-  final customToRateCtrl =
-      TextEditingController(text: (rates[toCode] ?? 1.0).toString());
-
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -115,181 +108,237 @@ Future<void> showCurrencyConverterSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setSheetState) {
-        final inputVal = double.tryParse(amountCtrl.text.trim()) ?? 0;
-        final converted = CurrencyRateService.convertAmount(
-          amount: inputVal,
-          fromCode: fromCode,
-          toCode: toCode,
-          usdRates: rates,
-        );
-        final factor = CurrencyRateService.convertAmount(
-          amount: 1.0,
-          fromCode: currentCurrency,
-          toCode: toCode,
-          usdRates: rates,
-        );
+    builder: (_) => _CurrencyConverterSheet(
+      service: service,
+      currentCurrency: currentCurrency,
+      onSwitchStoreCurrency: onSwitchStoreCurrency,
+    ),
+  );
+}
 
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            18,
-            16,
-            18,
-            MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+class _CurrencyConverterSheet extends StatefulWidget {
+  final CurrencyRateService service;
+  final String currentCurrency;
+  final Future<void> Function(String targetCode, double factor)?
+      onSwitchStoreCurrency;
+
+  const _CurrencyConverterSheet({
+    required this.service,
+    required this.currentCurrency,
+    this.onSwitchStoreCurrency,
+  });
+
+  @override
+  State<_CurrencyConverterSheet> createState() =>
+      _CurrencyConverterSheetState();
+}
+
+class _CurrencyConverterSheetState extends State<_CurrencyConverterSheet> {
+  late final Map<String, double> _rates;
+  late final TextEditingController _amountCtrl;
+  late final TextEditingController _customToRateCtrl;
+  late String _fromCode;
+  late String _toCode;
+
+  @override
+  void initState() {
+    super.initState();
+    _rates = widget.service.loadRates();
+    _amountCtrl = TextEditingController(text: '100');
+    _fromCode = supportedCurrencies.any((c) => c.code == widget.currentCurrency)
+        ? widget.currentCurrency
+        : supportedCurrencies.first.code;
+    _toCode = _fromCode == 'USD' ? 'SAR' : 'USD';
+    _customToRateCtrl =
+        TextEditingController(text: (_rates[_toCode] ?? 1.0).toString());
+  }
+
+  @override
+  void dispose() {
+    _amountCtrl.dispose();
+    _customToRateCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inputVal = double.tryParse(_amountCtrl.text.trim()) ?? 0;
+    final converted = CurrencyRateService.convertAmount(
+      amount: inputVal,
+      fromCode: _fromCode,
+      toCode: _toCode,
+      usdRates: _rates,
+    );
+    final factor = CurrencyRateService.convertAmount(
+      amount: 1.0,
+      fromCode: widget.currentCurrency,
+      toCode: _toCode,
+      usdRates: _rates,
+    );
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        18,
+        16,
+        18,
+        MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'محول العملات الذكي والتحويل السلس',
+              style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'حساب سريع بين العملات أو تحويل عملة التسعير بالكامل مع تعديل سعر الصرف.',
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _amountCtrl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'المبلغ',
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 10),
+            Row(
               children: [
-                const Text(
-                  'محول العملات الذكي والتحويل السلس',
-                  style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'حساب سريع بين العملات أو تحويل عملة التسعير بالكامل مع تعديل سعر الصرف.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: amountCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'المبلغ',
-                    border: OutlineInputBorder(),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _fromCode,
+                    decoration: const InputDecoration(
+                      labelText: 'من',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    items: supportedCurrencies
+                        .map(
+                          (c) => DropdownMenuItem(
+                            value: c.code,
+                            child: Text('${c.code} (${c.symbol})'),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _fromCode = v);
+                    },
                   ),
-                  onChanged: (_) => setSheetState(() {}),
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: fromCode,
-                        decoration: const InputDecoration(
-                          labelText: 'من',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        items: supportedCurrencies
-                            .map((c) => DropdownMenuItem(
-                                  value: c.code,
-                                  child: Text('${c.code} (${c.symbol})'),
-                                ))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) setSheetState(() => fromCode = v);
-                        },
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.swap_horiz_rounded),
-                      onPressed: () {
-                        setSheetState(() {
-                          final tmp = fromCode;
-                          fromCode = toCode;
-                          toCode = tmp;
-                          customToRateCtrl.text =
-                              (rates[toCode] ?? 1.0).toString();
-                        });
-                      },
-                    ),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: toCode,
-                        decoration: const InputDecoration(
-                          labelText: 'إلى',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        items: supportedCurrencies
-                            .map((c) => DropdownMenuItem(
-                                  value: c.code,
-                                  child: Text('${c.code} (${c.symbol})'),
-                                ))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) {
-                            setSheetState(() {
-                              toCode = v;
-                              customToRateCtrl.text =
-                                  (rates[toCode] ?? 1.0).toString();
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: customToRateCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                    labelText: 'سعر صرف $toCode مقابل 1 دولار (USD)',
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  onChanged: (val) async {
-                    final parsed = double.tryParse(val.trim());
-                    if (parsed != null && parsed > 0) {
-                      rates[toCode] = parsed;
-                      await service.saveRates(rates);
-                      setSheetState(() {});
-                    }
+                IconButton(
+                  icon: const Icon(Icons.swap_horiz_rounded),
+                  onPressed: () {
+                    setState(() {
+                      final tmp = _fromCode;
+                      _fromCode = _toCode;
+                      _toCode = tmp;
+                      _customToRateCtrl.text =
+                          (_rates[_toCode] ?? 1.0).toString();
+                    });
                   },
                 ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        '${converted.toStringAsFixed(2)} ${CurrencyRateService.symbolFor(toCode)}',
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '1 $fromCode ≈ ${CurrencyRateService.convertAmount(amount: 1, fromCode: fromCode, toCode: toCode, usdRates: rates).toStringAsFixed(4)} $toCode',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _toCode,
+                    decoration: const InputDecoration(
+                      labelText: 'إلى',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    items: supportedCurrencies
+                        .map(
+                          (c) => DropdownMenuItem(
+                            value: c.code,
+                            child: Text('${c.code} (${c.symbol})'),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) {
+                        setState(() {
+                          _toCode = v;
+                          _customToRateCtrl.text =
+                              (_rates[_toCode] ?? 1.0).toString();
+                        });
+                      }
+                    },
                   ),
                 ),
-                if (onSwitchStoreCurrency != null && toCode != currentCurrency) ...[
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: () async {
-                      await onSwitchStoreCurrency(toCode, factor);
-                      if (ctx.mounted) Navigator.pop(ctx);
-                    },
-                    icon: const Icon(Icons.currency_exchange_rounded, size: 18),
-                    label: Text(
-                      'تحويل عملة المتجر وأسعار الأصناف إلى $toCode (× ${factor.toStringAsFixed(3)})',
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _customToRateCtrl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: 'سعر صرف $_toCode مقابل 1 دولار (USD)',
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+              onChanged: (val) async {
+                final parsed = double.tryParse(val.trim());
+                if (parsed != null && parsed > 0) {
+                  _rates[_toCode] = parsed;
+                  await widget.service.saveRates(_rates);
+                  if (mounted) setState(() {});
+                }
+              },
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    '${converted.toStringAsFixed(2)} ${CurrencyRateService.symbolFor(_toCode)}',
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '1 $_fromCode ≈ ${CurrencyRateService.convertAmount(amount: 1, fromCode: _fromCode, toCode: _toCode, usdRates: _rates).toStringAsFixed(4)} $_toCode',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
                     ),
                   ),
                 ],
-              ],
+              ),
             ),
-          ),
-        );
-      },
-    ),
-  );
-
-  amountCtrl.dispose();
-  customToRateCtrl.dispose();
+            if (widget.onSwitchStoreCurrency != null &&
+                _toCode != widget.currentCurrency) ...[
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () async {
+                  await widget.onSwitchStoreCurrency!(_toCode, factor);
+                  if (!context.mounted) return;
+                  FocusScope.of(context).unfocus();
+                  Navigator.pop(context);
+                },
+                icon: const Icon(Icons.currency_exchange_rounded, size: 18),
+                label: Text(
+                  'تحويل عملة المتجر وأسعار الأصناف إلى $_toCode (× ${factor.toStringAsFixed(3)})',
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }

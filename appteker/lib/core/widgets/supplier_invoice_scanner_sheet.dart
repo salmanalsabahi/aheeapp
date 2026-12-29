@@ -113,128 +113,17 @@ class _SupplierInvoiceScannerSheetState
   }
 
   Future<void> _editLine(int index) async {
-    final line = _lines[index];
-    final nameCtrl = TextEditingController(text: line.name);
-    final qtyCtrl = TextEditingController(text: '${line.qty}');
-    final costCtrl = TextEditingController(
-      text: line.costPrice > 0 ? line.costPrice.toStringAsFixed(0) : '',
-    );
-    final sellCtrl = TextEditingController(
-      text: line.sellPrice > 0 ? line.sellPrice.toStringAsFixed(0) : '',
-    );
-    final barcodeCtrl = TextEditingController(text: line.barcode);
-    final batchCtrl = TextEditingController(text: line.batchNumber);
-
-    final ok = await showDialog<bool>(
+    final updated = await showDialog<AiSupplierInvoiceLine>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('تعديل البند المستخرج'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'اسم الصنف',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: qtyCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'الكمية',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: costCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'سعر الشراء',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (!_isPharmacist)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: TextField(
-                    controller: sellCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'سعر البيع',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-              TextField(
-                controller: barcodeCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'الباركود (اختياري)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              if (_isPharmacist) ...[
-                const SizedBox(height: 8),
-                TextField(
-                  controller: batchCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'رقم التشغيلة',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: _accent),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('حفظ'),
-          ),
-        ],
+      builder: (_) => _EditSupplierLineDialog(
+        line: _lines[index],
+        isPharmacist: _isPharmacist,
+        accent: _accent,
       ),
     );
-
-    if (ok == true && nameCtrl.text.trim().isNotEmpty) {
-      setState(() {
-        _lines[index] = line.copyWith(
-          name: nameCtrl.text.trim(),
-          qty: (int.tryParse(qtyCtrl.text.trim()) ?? line.qty).clamp(1, 999999),
-          costPrice: double.tryParse(costCtrl.text.trim()) ?? line.costPrice,
-          sellPrice: double.tryParse(sellCtrl.text.trim()) ?? line.sellPrice,
-          barcode: barcodeCtrl.text.trim(),
-          batchNumber: batchCtrl.text.trim(),
-        );
-      });
+    if (updated != null && mounted) {
+      setState(() => _lines[index] = updated);
     }
-
-    nameCtrl.dispose();
-    qtyCtrl.dispose();
-    costCtrl.dispose();
-    sellCtrl.dispose();
-    barcodeCtrl.dispose();
-    batchCtrl.dispose();
   }
 
   Future<void> _importAll() async {
@@ -642,3 +531,172 @@ class _SupplierInvoiceScannerSheetState
     );
   }
 }
+
+class _EditSupplierLineDialog extends StatefulWidget {
+  final AiSupplierInvoiceLine line;
+  final bool isPharmacist;
+  final Color accent;
+
+  const _EditSupplierLineDialog({
+    required this.line,
+    required this.isPharmacist,
+    required this.accent,
+  });
+
+  @override
+  State<_EditSupplierLineDialog> createState() =>
+      _EditSupplierLineDialogState();
+}
+
+class _EditSupplierLineDialogState extends State<_EditSupplierLineDialog> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _qtyCtrl;
+  late final TextEditingController _costCtrl;
+  late final TextEditingController _sellCtrl;
+  late final TextEditingController _barcodeCtrl;
+  late final TextEditingController _batchCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    final line = widget.line;
+    _nameCtrl = TextEditingController(text: line.name);
+    _qtyCtrl = TextEditingController(text: '${line.qty}');
+    _costCtrl = TextEditingController(
+      text: line.costPrice > 0 ? line.costPrice.toStringAsFixed(0) : '',
+    );
+    _sellCtrl = TextEditingController(
+      text: line.sellPrice > 0 ? line.sellPrice.toStringAsFixed(0) : '',
+    );
+    _barcodeCtrl = TextEditingController(text: line.barcode);
+    _batchCtrl = TextEditingController(text: line.batchNumber);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _qtyCtrl.dispose();
+    _costCtrl.dispose();
+    _sellCtrl.dispose();
+    _barcodeCtrl.dispose();
+    _batchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final line = widget.line;
+    return AlertDialog(
+      title: const Text('تعديل البند المستخرج'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              decoration: const InputDecoration(
+                labelText: 'اسم الصنف',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _qtyCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'الكمية',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _costCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'سعر الشراء',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (!widget.isPharmacist)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: TextField(
+                  controller: _sellCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'سعر البيع',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+            TextField(
+              controller: _barcodeCtrl,
+              decoration: const InputDecoration(
+                labelText: 'الباركود (اختياري)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            if (widget.isPharmacist) ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: _batchCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'رقم التشغيلة',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            FocusScope.of(context).unfocus();
+            Navigator.pop(context);
+          },
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: widget.accent),
+          onPressed: () {
+            final name = _nameCtrl.text.trim();
+            FocusScope.of(context).unfocus();
+            if (name.isEmpty) {
+              Navigator.pop(context);
+              return;
+            }
+            Navigator.pop(
+              context,
+              line.copyWith(
+                name: name,
+                qty: (int.tryParse(_qtyCtrl.text.trim()) ?? line.qty)
+                    .clamp(1, 999999),
+                costPrice:
+                    double.tryParse(_costCtrl.text.trim()) ?? line.costPrice,
+                sellPrice:
+                    double.tryParse(_sellCtrl.text.trim()) ?? line.sellPrice,
+                barcode: _barcodeCtrl.text.trim(),
+                batchNumber: _batchCtrl.text.trim(),
+              ),
+            );
+          },
+          child: const Text('حفظ'),
+        ),
+      ],
+    );
+  }
+}
+
