@@ -11,7 +11,6 @@ import 'package:aheeapp/core/constants/notification_sounds.dart';
 import 'package:aheeapp/core/providers/theme_provider.dart';
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
-import 'package:aheeapp/core/widgets/about_developer_dialog.dart';
 import 'package:aheeapp/core/widgets/app_user_guide_screen.dart';
 import 'package:aheeapp/core/workspaces/workspace_manager_sheet.dart';
 import 'package:aheeapp/features/auth/presentation/providers/auth_provider.dart';

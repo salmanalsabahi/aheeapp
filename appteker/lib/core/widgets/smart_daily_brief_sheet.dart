@@ -609,7 +609,7 @@ class _SmartDailyBriefSheetState extends ConsumerState<_SmartDailyBriefSheet> {
                                 ? ' (متأخر ${-d}ي)'
                                 : d == 0
                                     ? ' (مستحق اليوم)'
-                                    : ' (بعد ${d}ي)';
+                                    : ' (بعد $dي)';
                         return '$dir: ${p.balance.toStringAsFixed(0)} $cur$when';
                       }),
                       ...merchantLowStock

@@ -30,7 +30,7 @@ class _WathaiqiDocumentsScreenState
 
   Future<void> _showImportRxDialog() async {
     final pasteCtrl = TextEditingController();
-    RxSharePayload? parsed = null;
+    RxSharePayload? parsed;
     TimeOfDay chosenTime = const TimeOfDay(hour: 9, minute: 0);
     bool scanningImage = false;
     String? scanError;

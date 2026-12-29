@@ -72,7 +72,7 @@ class BrandLogoAvatar extends StatelessWidget {
           width: size,
           height: size,
           fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => _fallback(),
+          errorBuilder: (_, _, _) => _fallback(),
         ),
       );
     }
@@ -123,7 +123,7 @@ class DigitalStampBadge extends StatelessWidget {
           width: size,
           height: size,
           fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => _vectorStamp(),
+          errorBuilder: (_, _, _) => _vectorStamp(),
         ),
       );
     }

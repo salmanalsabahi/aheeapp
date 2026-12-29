@@ -7,7 +7,6 @@ import 'package:aheeapp/core/providers/theme_provider.dart';
 import 'package:aheeapp/core/services/currency_converter.dart';
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
-import 'package:aheeapp/core/widgets/about_developer_dialog.dart';
 import 'package:aheeapp/core/widgets/app_user_guide_screen.dart';
 import 'package:aheeapp/core/widgets/brand_logo_picker.dart';
 import 'package:aheeapp/core/widgets/home_widget_preview_sheet.dart';

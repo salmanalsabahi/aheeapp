@@ -72,16 +72,12 @@ class BackupService {
     this._patientRepository,
     this._planRepository,
     this._treatmentRepository, {
-    WathaiqiRepository? wathaiqiRepository,
-    PharmacistRepository? pharmacistRepository,
-    TimeManagementRepository? timeManagementRepository,
-    MerchantRepository? merchantRepository,
-    String? Function()? activeUserIdReader,
-  })  : _wathaiqiRepository = wathaiqiRepository,
-        _pharmacistRepository = pharmacistRepository,
-        _timeManagementRepository = timeManagementRepository,
-        _merchantRepository = merchantRepository,
-        _activeUserIdReader = activeUserIdReader;
+    this._wathaiqiRepository,
+    this._pharmacistRepository,
+    this._timeManagementRepository,
+    this._merchantRepository,
+    this._activeUserIdReader,
+  });
 
   /// Imports a snapshot from an external file picked by the user.
   Future<BackupImportResult> importFromFile(

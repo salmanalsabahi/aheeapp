@@ -149,6 +149,7 @@ Future<void> showAppRatingDialog(BuildContext context) async {
                           'تقييم تطبيق مُنظّم: $selectedStars/5 نجوم (${ratingLabels[selectedStars] ?? ''})\n'
                           '${notesCtrl.text.trim().isNotEmpty ? 'الملاحظات: ${notesCtrl.text.trim()}' : ''}';
                       if (ctx.mounted) Navigator.pop(ctx);
+                      if (!context.mounted) return;
                       await _launchExternal(
                         context,
                         Uri.parse(
@@ -171,6 +172,7 @@ Future<void> showAppRatingDialog(BuildContext context) async {
                         '${notesCtrl.text.trim().isNotEmpty ? 'الملاحظات: ${notesCtrl.text.trim()}' : ''}',
                       );
                       if (ctx.mounted) Navigator.pop(ctx);
+                      if (!context.mounted) return;
                       await _launchExternal(
                         context,
                         Uri.parse(

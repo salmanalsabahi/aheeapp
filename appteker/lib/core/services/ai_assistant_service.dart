@@ -235,7 +235,7 @@ class AiAssistantService {
   }) async {
     final json = await _postJson('/api/patient-summary', {
       'firstName': firstName,
-      if (age != null) 'age': age,
+      'age': ?age,
       if (gender != null && gender.isNotEmpty) 'gender': gender,
       'plans': plans,
       'treatments': treatments,

@@ -10,6 +10,7 @@ import 'package:aheeapp/core/theme/app_spacing.dart';
 import 'package:aheeapp/core/theme/app_radius.dart';
 import 'package:aheeapp/features/patients/presentation/providers/patient_details_provider.dart';
 import 'package:aheeapp/features/patients/domain/entities/patient.dart';
+import 'package:aheeapp/features/settings/presentation/providers/settings_provider.dart';
 import 'package:aheeapp/features/treatment_plans/presentation/widgets/treatment_plan_card.dart';
 import 'package:aheeapp/features/treatments/domain/entities/treatment.dart';
 import 'package:aheeapp/core/widgets/drug_interaction_sheet.dart';

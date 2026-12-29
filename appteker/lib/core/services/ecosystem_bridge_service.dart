@@ -18,7 +18,6 @@ class EcosystemBridgeService {
     final existingById = {for (final t in existingTasks) t.id: t};
 
     int changed = 0;
-    final now = DateTime.now();
 
     for (final party in parties) {
       final taskId = 'eco_debt_${party.id}';
@@ -54,8 +53,6 @@ class EcosystemBridgeService {
             priority: days <= 2 ? TaskPriority.high : TaskPriority.normal,
             category: 'التاجر والديون',
             isDone: false,
-            createdAt: existing?.createdAt ?? now,
-            updatedAt: now,
           ),
         );
         changed++;
@@ -74,7 +71,6 @@ class EcosystemBridgeService {
     final existingById = {for (final t in existingTasks) t.id: t};
 
     int changed = 0;
-    final now = DateTime.now();
 
     for (final tr in treatments) {
       final taskId = 'eco_rx_${tr.id}';
@@ -109,8 +105,6 @@ class EcosystemBridgeService {
             priority: daysLeft <= 1 ? TaskPriority.high : TaskPriority.normal,
             category: 'متابعة العيادة',
             isDone: false,
-            createdAt: existing?.createdAt ?? now,
-            updatedAt: now,
           ),
         );
         changed++;

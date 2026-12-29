@@ -15,7 +15,6 @@ import 'package:aheeapp/core/services/home_widget_service.dart';
 import 'package:aheeapp/core/services/local_notification_service.dart';
 import 'package:aheeapp/core/services/team_sync_service.dart';
 import 'package:aheeapp/core/theme/app_colors.dart';
-import 'package:aheeapp/core/widgets/about_developer_dialog.dart';
 import 'package:aheeapp/core/widgets/app_user_guide_screen.dart';
 import 'package:aheeapp/core/widgets/global_search_sheet.dart';
 import 'package:aheeapp/core/widgets/home_widget_preview_sheet.dart';
@@ -127,10 +126,10 @@ class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
     final appLang = ref.watch(appLocaleProvider);
 
     // Push live widget refresh quietly when core data providers emit updates.
-    ref.listen(merchantWorkspaceProvider, (_, __) {
+    ref.listen(merchantWorkspaceProvider, (_, _) {
       unawaited(_syncEcosystemAndHomeWidget());
     });
-    ref.listen(timeManagementWorkspaceProvider, (_, __) {
+    ref.listen(timeManagementWorkspaceProvider, (_, _) {
       if (!mounted) return;
       unawaited(
         ref
@@ -138,7 +137,7 @@ class _WorkspaceShellScreenState extends ConsumerState<WorkspaceShellScreen> {
             .pushToNativeWidget(buildLiveHomeWidgetSnapshot(ref)),
       );
     });
-    ref.listen(wathaiqiDocumentsProvider, (_, __) {
+    ref.listen(wathaiqiDocumentsProvider, (_, _) {
       if (!mounted) return;
       unawaited(
         ref

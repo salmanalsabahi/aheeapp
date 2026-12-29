@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aheeapp/core/localization/app_strings.dart';
 import 'package:aheeapp/core/services/currency_converter.dart';
-import 'package:aheeapp/core/widgets/about_developer_dialog.dart';
 import 'package:aheeapp/core/widgets/app_user_guide_screen.dart';
 import 'package:aheeapp/core/widgets/brand_logo_picker.dart';
 import 'package:aheeapp/core/widgets/exit_confirmation_dialog.dart';

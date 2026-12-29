@@ -13,7 +13,6 @@ import 'package:aheeapp/core/services/ai_assistant_service.dart';
 import 'package:aheeapp/core/services/currency_converter.dart';
 import 'package:aheeapp/core/theme/app_colors.dart';
 import 'package:aheeapp/core/theme/app_spacing.dart';
-import 'package:aheeapp/core/widgets/about_developer_dialog.dart';
 import 'package:aheeapp/core/widgets/app_user_guide_screen.dart';
 import 'package:aheeapp/core/widgets/brand_logo_picker.dart';
 import 'package:aheeapp/core/widgets/exit_confirmation_dialog.dart';

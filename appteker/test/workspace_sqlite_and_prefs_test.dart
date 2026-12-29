@@ -561,9 +561,13 @@ void main() {
         PharmacyDrugItem(
           id: 'd_fast',
           tradeName: 'Augmentin 1g',
+          genericName: 'Amoxicillin + Clavulanic Acid',
+          batchNumber: 'B-101',
           stockCount: 5,
           minStockAlert: 4,
           expiryDate: now.add(const Duration(days: 180)),
+          requiresPrescription: true,
+          supplier: 'GSK',
         ),
       ],
       dispenses: [
@@ -681,12 +685,15 @@ void main() {
 
     final activeTreatment = Treatment(
       id: 'tr_1',
-      patientId: 'pt_1',
+      planId: 'plan_1',
       patientName: 'علي حسن',
       name: 'علاج السكري',
+      dosage: '500mg',
+      frequency: 'مرتين يومياً',
       startDate: now.subtract(const Duration(days: 5)),
-      durationDays: 6,
-      status: TreatmentStatus.expiringSoon,
+      duration: 6,
+      durationUnit: DurationUnit.days,
+      status: TreatmentStatus.active,
       createdAt: now,
       updatedAt: now,
     );

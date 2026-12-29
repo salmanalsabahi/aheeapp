@@ -292,7 +292,7 @@ class _WathaiqiDocumentDetailsScreenState
                         FilledButton.tonalIcon(
                           onPressed: () async {
                             final phoneMatch = RegExp(r'هاتف الصيدلية/العيادة:\s*([+\d\s-]+)')
-                                .firstMatch(doc.notes);
+                                .firstMatch(doc.notes ?? '');
                             final phone = phoneMatch?.group(1)?.replaceAll(RegExp(r'[^\d+]'), '') ?? '';
                             final drugName = doc.title.replaceFirst('إعادة شراء دواء: ', '').trim();
                             final msg = Uri.encodeComponent(

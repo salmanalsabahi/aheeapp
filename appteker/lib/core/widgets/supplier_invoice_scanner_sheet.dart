@@ -577,7 +577,7 @@ class _SupplierInvoiceScannerSheetState
                 child: ListView.separated(
                   shrinkWrap: true,
                   itemCount: _lines.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 6),
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
                   itemBuilder: (ctx, i) {
                     final line = _lines[i];
                     return Card(

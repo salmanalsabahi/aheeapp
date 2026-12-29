@@ -105,6 +105,26 @@ class MockSettingsRepository implements SettingsRepository {
 
   @override
   Future<void> setAlarmHour(int hour) async { alarmHour = hour; }
+
+  String clinicLogoBase64 = '';
+
+  @override
+  String getClinicLogoBase64() => clinicLogoBase64;
+
+  @override
+  Future<void> setClinicLogoBase64(String base64) async {
+    clinicLogoBase64 = base64;
+  }
+
+  String clinicStampBase64 = '';
+
+  @override
+  String getClinicStampBase64() => clinicStampBase64;
+
+  @override
+  Future<void> setClinicStampBase64(String base64) async {
+    clinicStampBase64 = base64;
+  }
 }
 
 class MockPatientRepository implements PatientRepository {
